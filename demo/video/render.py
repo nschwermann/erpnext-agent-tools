@@ -1,17 +1,27 @@
-"""Render the migration demo video: title, QBO screenshots, replayed terminal, ERPNext screenshots.
+"""Render the migration demo video: title, QBO screenshots, replayed terminal, ERPNext screenshots, narrated.
 
 Frames are drawn with Pillow and piped to ffmpeg as raw RGB, so nothing piles up on disk.
 Usage (from the repo root):
   uv run --no-project --with pillow python demo/video/render.py docs/media/migration-demo.mp4
 
-Inputs, next to this file: shots/*.jpg (1400x763 browser screenshots) and migration.cast.json
+Inputs, next to this file: shots/*.jpg (1400x763 browser screenshots), migration.cast.json
 (the terminal recording, made with record.py: `python demo/video/record.py demo/video/migration.cast.json
-env NO_PAUSE=1 demo/migrate-demo.sh`). Add scenes by adding screenshots and slide() calls below.
+env NO_PAUSE=1 demo/migrate-demo.sh`) and narration.json (the voice-over, one line per scene id).
+Each line is spoken by ElevenLabs once and cached in voice/ under a hash of its text and voice settings;
+a missing clip needs ELEVENLABS_API_KEY. A scene lasts as long as its line needs, and in the terminal
+replay each step's line is keyed to text in the cast, and the replay holds until the line has been said.
+Add scenes by adding screenshots, slide() calls below and their lines in narration.json.
 """
+import hashlib
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
+import urllib.request
+import wave
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -35,9 +45,56 @@ def font(path, size):
 F_TITLE, F_SUB, F_CAP, F_CAP2, F_SMALL = font(SANS, 84), font(SANS, 44), font(SANS, 40), font(SANS, 30), font(SANS, 28)
 F_MONO = font(MONO, 25)
 
+# -- narration ---------------------------------------------------------------------
+
+SR, PAD = 48000, 0.4  # PAD: silence after a line before the scene moves on
+VOICE_DIR = HERE / "voice"
+
+
+def clip(name, text, voice):
+    """The cached mp3 for one line, generated with ElevenLabs if its text or voice changed."""
+    key = hashlib.sha256(json.dumps([text, voice], sort_keys=True).encode()).hexdigest()[:10]
+    path = VOICE_DIR / f"{name}-{key}.mp3"
+    if not path.exists():
+        api_key = os.environ.get("ELEVENLABS_API_KEY") or sys.exit(f"narration '{name}' changed: set ELEVENLABS_API_KEY")
+        body = {"text": text, "model_id": voice["model_id"], "voice_settings": voice["voice_settings"]}
+        req = urllib.request.Request(f"https://api.elevenlabs.io/v1/text-to-speech/{voice['voice_id']}"
+                                     "?output_format=mp3_44100_128", json.dumps(body).encode(),
+                                     {"xi-api-key": api_key, "Content-Type": "application/json"})
+        audio = urllib.request.urlopen(req, timeout=120).read()
+        VOICE_DIR.mkdir(exist_ok=True)
+        for old in VOICE_DIR.glob(f"{name}-*.mp3"):
+            if re.fullmatch(rf"{re.escape(name)}-[0-9a-f]{{10}}", old.stem):
+                old.unlink()
+        path.write_bytes(audio)
+        print(f"voiced {name}: {len(text)} chars")
+    return path
+
+
+def pcm(path):
+    """Mono 16-bit PCM, with leading and trailing silence trimmed so timing is exact."""
+    trim = "silenceremove=start_periods=1:start_threshold=-50dB"
+    return subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-af", f"{trim},areverse,{trim},areverse",
+                           "-f", "s16le", "-ac", "1", "-ar", str(SR), "-"], capture_output=True, check=True).stdout
+
+
+NARRATION = json.load(open(HERE / "narration.json"))
+LINES = {name: pcm(clip(name, text, NARRATION["voice"])) for name, text in NARRATION["lines"].items()}
+cues: list[tuple[float, str]] = []  # (start second, line name)
+
+
+def say(name, delay=0.0):
+    """Start a line `delay` seconds from the current frame; returns when it ends, relative to now."""
+    if name not in LINES:
+        return 0.0
+    cues.append((frame_count / FPS + delay, name))
+    return delay + len(LINES[name]) / 2 / SR
+
+
+TMP = Path(tempfile.mkdtemp())
 ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                        "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20",
-                       "-preset", "medium", "-movflags", "+faststart", OUT], stdin=subprocess.PIPE)
+                       "-preset", "medium", str(TMP / "video.mp4")], stdin=subprocess.PIPE)
 last: Image.Image | None = None
 frame_count = 0
 
@@ -167,6 +224,8 @@ class Term:
                     ln.clear()
                 elif not existing:
                     self.redraw = False
+            elif ch == "\t":
+                self.c = (self.c // 8 + 1) * 8
             elif ch == "\x1b":
                 continue
             elif ch >= " ":
@@ -206,7 +265,10 @@ class Term:
         return img
 
 
-def replay(cast_path, cap_gap=0.7, hold=3.0):
+def replay(cast_path, cap_gap=0.4, hold=1.5):
+    """Replay the cast with idle gaps capped. A chunk holding a step marker or a cue's text waits until the
+    line before it has been said, so the voice never runs ahead of (or behind) the step on screen."""
+    global frame_count
     events = json.load(open(cast_path))
     term = Term()
     timeline, t, prev = [], 0.0, 0.0
@@ -217,31 +279,38 @@ def replay(cast_path, cap_gap=0.7, hold=3.0):
     captions = [("== 0.", "Start from an empty ERPNext site"), ("== 1.", "Snapshot QuickBooks: read-only, every record, monthly trial balances"),
                 ("== 2.", "Plan: a reviewable dry run, nothing written yet"), ("== 3.", "Apply: 512 documents in about 25 seconds"),
                 ("== 4.", "Verify against QuickBooks' own trial balances, every month-end"), ("== 5.", "Run it again: nothing is created twice")]
-    caption, idx, n = captions[0][1], 0, int((t + hold) * FPS)
-    seen = ""
-    first = True
-    for f in range(n):
-        now = f / FPS
-        while idx < len(timeline) and timeline[idx][0] <= now:
-            term.feed(timeline[idx][1])
-            seen += timeline[idx][1]
+    # Each line starts when the first chunk containing its text is shown: steps 2, 4 and 5 speak once their output is up.
+    lines = [("== 0.", "step0"), ("== 1.", "step1"), ("512 operations", "step2"), ("== 3.", "step3"),
+             ("'done': 512", "step3-done"), ("month-ends at 0.00", "step4"), ("'done': 0,", "step5")]
+    caption, idx, clock, busy = captions[0][1], 0, 0.0, 0.0
+    fade_to(term.render(caption))
+    while True:
+        now = frame_count / FPS
+        while idx < len(timeline) and timeline[idx][0] <= clock:
+            chunk = timeline[idx][1]
+            line = next((name for text, name in lines if text in chunk), None)
+            if (line or any(m in chunk for m, _ in captions)) and now < busy:
+                break
+            if line:
+                busy = now + say(line) + PAD
+            term.feed(chunk)
             idx += 1
-            for marker, cap in captions:
-                if marker in timeline[idx - 1][1]:
-                    caption = cap
+            caption = next((cap for m, cap in captions if m in chunk), caption)
+        held = idx < len(timeline) and timeline[idx][0] <= clock
+        if idx == len(timeline) and clock >= t + hold and now >= busy:
+            break
         img = term.render(caption)
-        if first:
-            fade_to(img)
-            first = False
         ff.stdin.write(img.tobytes())
-        global frame_count
         frame_count += 1
+        if not held:
+            clock += 1 / FPS
     globals()["last"] = img
 
 
 # -- the video ---------------------------------------------------------------------
 
-emit(card("QuickBooks Online  →  ERPNext", "Full-history migration, verified to the cent", "erpnext-agent-tools · Anumatech"), 4)
+emit(card("QuickBooks Online  →  ERPNext", "Full-history migration, verified to the cent", "erpnext-agent-tools · Anumatech"),
+     max(4, say("title", 0.6) + PAD))
 
 for name, cap, sub, box in [
     ("qbo1", "A QuickBooks Online company (Intuit sandbox)", "Intuit's sample data plus two years of seeded history: Jan 2024 to Nov 2026", None),
@@ -252,7 +321,7 @@ for name, cap, sub, box in [
 ]:
     img = slide(name, cap, sub, box, label="1 · The QuickBooks company")
     fade_to(img)
-    emit(img, 4.5 if box else 3.8)
+    emit(img, max(4.5 if box else 3.8, say(name) + PAD))
 
 replay(HERE / "migration.cast.json")
 
@@ -265,14 +334,42 @@ for name, cap, sub, box in [
 ]:
     img = slide(name, cap, sub, box, label="3 · ERPNext matches")
     fade_to(img)
-    emit(img, 4.8 if box else 3.8)
+    emit(img, max(4.8 if box else 3.8, say(name) + PAD))
 
 end = card("35 month-ends · 3 fiscal years · 0.00 difference",
            "Next: agent tools on ERPNext, read-only by default, writes by approval, fully audited",
            "erpnext-agent-tools · Anumatech")
 fade_to(end)
-emit(end, 5)
+emit(end, max(5, say("end") + 2))
 
 ff.stdin.close()
 ff.wait()
+
+# -- audio: lay each line at its cue on one track, normalize to -16 LUFS, mux as AAC ----------
+
+track = bytearray(round(frame_count / FPS * SR) * 2)
+end_at = 0
+for start, name in sorted(cues):
+    at = round(start * SR) * 2
+    assert at >= end_at, f"narration '{name}' overlaps the line before it"
+    data = LINES[name][:len(track) - at]
+    track[at:at + len(data)] = data
+    end_at = at + len(data)
+with wave.open(str(TMP / "voice.wav"), "wb") as w:
+    w.setnchannels(1)
+    w.setsampwidth(2)
+    w.setframerate(SR)
+    w.writeframes(bytes(track))
+norm = "loudnorm=I=-16:TP=-1.5:LRA=11"
+probe = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(TMP / "voice.wav"), "-af", f"{norm}:print_format=json",
+                        "-f", "null", "-"], capture_output=True, text=True, check=True).stderr
+m = json.loads(probe[probe.rindex("{"):probe.rindex("}") + 1])
+norm += (f":measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+         f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
+subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(TMP / "video.mp4"), "-i", str(TMP / "voice.wav"),
+                "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", f"{norm},aresample={SR}", "-c:a", "aac",
+                "-b:a", "128k", "-ac", "1", "-movflags", "+faststart", OUT], check=True)
+shutil.rmtree(TMP)
+for start, name in sorted(cues):
+    print(f"{start:6.2f}  {len(LINES[name]) / 2 / SR:5.2f}s  {name}")
 print(f"{frame_count} frames, {frame_count / FPS:.1f}s -> {OUT}")
