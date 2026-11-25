@@ -11,5 +11,7 @@ Project status, the commercial context and the owner's checklist live in the Bra
 - **Every write is idempotent.** Each migrated document carries `qbo_ref` (`<QBO entity>:<Id>`); a rerun skips what exists.
 - QBO credentials come from 1Password (`op read`), item from `EAT_QBO_OP_ITEM` (default `claude_code_assist_sandbox`) in vault `EAT_QBO_OP_VAULT` (default `claude_code`, readable by the service account without a prompt). Set `QBO_CRED_FILE` to a 0600 JSON file to avoid a 1Password prompt per run.
 - Python 3.11+, `uv`. Run tests with `uv run pytest`.
+- After changing the Frappe app: `docker compose -f docker/compose.yml restart backend`; after changing a doctype JSON, also `bench --site demo.localhost migrate` in the backend container (bump the JSON's `modified`).
+- Agent loop: `eat agent provision` (admin login) saves the agent's key to `$EAT_DATA_DIR/agent.json`; `eat bank import <csv> --account <ledger>`; the agent connects with `demo/agent/mcp.json`. The MCP server refuses any key holding more than Agent and Auditor.
 - Local ERPNext: `docker compose -f docker/compose.yml up -d` (http://localhost:8080, Administrator / admin); `docker/reset-site.sh` rebuilds the site empty. Migration loop: `eat migrate extract`, `plan`, `apply`, `verify` with `EAT_ERP_USER=Administrator EAT_ERP_PASSWORD=admin`.
 - Don't commit or push unless asked. The GitHub repo doesn't exist yet; it gets created when the owner says it's ready.

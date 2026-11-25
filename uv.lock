@@ -384,12 +384,8 @@ name = "erpnext-agent-tools"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "requests" },
-]
-
-[package.optional-dependencies]
-mcp = [
     { name = "mcp" },
+    { name = "requests" },
 ]
 
 [package.dev-dependencies]
@@ -399,10 +395,9 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.2" },
+    { name = "mcp", specifier = ">=2.3" },
     { name = "requests", specifier = ">=2.31" },
 ]
-provides-extras = ["mcp"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8" }]
