@@ -7,6 +7,8 @@ site. It adds a test bank account, bank transactions, proposals and log rows to 
 """
 
 import os
+import random
+import string
 import uuid
 
 import pytest
@@ -19,6 +21,11 @@ from eat.migrate.snapshot import Snapshot
 
 pytestmark = pytest.mark.integration
 AGENT = "agent@eat.localhost"
+
+
+def word() -> str:
+    """A unique payee word. Payee matching reads letters only, so no digits."""
+    return "".join(random.choices(string.ascii_uppercase, k=8))
 
 
 @pytest.fixture(scope="module")
@@ -51,12 +58,8 @@ def books(admin, tmp_path_factory):
     leaf = {"company": company, "is_group": 0, "disabled": 0}
     bank_gl = admin.get_list("Account", filters={**leaf, "account_type": "Bank"}, limit=1)[0]["name"]
     expense = admin.get_list("Account", filters={**leaf, "root_type": "Expense", "account_type": ""}, limit=1)[0]["name"]
-    if not admin.exists("Bank", {"name": "EAT Test Bank"}):
-        admin.insert({"doctype": "Bank", "bank_name": "EAT Test Bank"})
-    bank_account = admin.exists("Bank Account", {"account": bank_gl, "bank": "EAT Test Bank"})
-    if not bank_account:
-        bank_account = admin.insert({"doctype": "Bank Account", "account_name": "EAT Test Checking", "bank": "EAT Test Bank",
-                                     "account": bank_gl, "is_company_account": 1, "company": company})["name"]
+    from eat.bank import bank_account_for
+    bank_account = bank_account_for(admin, bank_gl)  # the one already on this ledger account, or a new one
     years = admin.get_list("Fiscal Year", fields=["year_end_date"], order_by="year_end_date desc", limit=1)
     return {"company": company, "bank_gl": bank_gl, "expense": expense, "bank_account": bank_account,
             "date": years[0]["year_end_date"]}
@@ -106,6 +109,14 @@ def test_categorize_then_approve(admin, agent, books):
     assert books["expense"] in p["preview"] and "42.50" in p["preview"]
     doc = admin.get_doc("Agent Proposal", p["name"])
     assert doc["proposed_by"] == AGENT and doc["source"] == "pytest"
+    # The columns a reviewer scans are written by the server, not the agent.
+    expense_name = admin.get_doc("Account", books["expense"])["account_name"]
+    assert (doc["amount"], doc["decision"], doc["account"]) == (-42.5, expense_name, books["expense"])
+    assert doc["description"].startswith("AGENT TEST COFFEE") and doc["transaction_date"] == books["date"]
+    # The columns a reviewer scans are filled by the server, not the agent.
+    expense_name = admin.get_doc("Account", books["expense"])["account_name"]
+    assert (doc["amount"], doc["decision"], doc["account"]) == (-42.5, expense_name, books["expense"])
+    assert doc["description"].startswith("AGENT TEST COFFEE") and doc["transaction_date"] == books["date"]
 
     for attempt in (lambda: agent.update("Agent Proposal", p["name"], {"status": "Applied"}),
                     lambda: agent.call("agent_tools.api.approve", names=[p["name"]])):
@@ -215,7 +226,7 @@ def test_every_agent_call_is_logged_server_side(admin, agent, books):
 def test_read_tools_see_history_and_queue(admin, agent, books, tmp_path):
     from eat.bank import import_csv
 
-    tag = uuid.uuid4().hex[:6].upper()
+    tag = word()
     csv = tmp_path / "statement.csv"
     csv.write_text(f"Date,Description,Amount\n{books['date']},POS DEBIT LANTERN CAFE {tag},-31.25\n"
                    f"{books['date']},POS DEBIT LANTERN CAFE {tag},-18.75\n")
@@ -229,7 +240,7 @@ def test_read_tools_see_history_and_queue(admin, agent, books, tmp_path):
     first = propose(agent, "Categorize Bank Transaction", {"bank_transaction": mine[0]["name"], "account": books["expense"]})
     admin.call("agent_tools.api.approve", names=[first["name"]])
     history = agent.call("agent_tools.tools.similar_history", "GET", description=f"LANTERN CAFE {tag}")
-    assert history["accounts"][0]["account"] == books["expense"] and history["words_matched"] == 2
+    assert history["accounts"][0]["account"] == books["expense"] and history["strength"] == 1.0
 
     second = propose(agent, "Categorize Bank Transaction", {"bank_transaction": mine[1]["name"], "account": books["expense"]})
     queue = agent.call("agent_tools.tools.list_bank_transactions", "GET", limit=500)
@@ -237,8 +248,64 @@ def test_read_tools_see_history_and_queue(admin, agent, books, tmp_path):
     assert agent.call("agent_tools.tools.list_proposals", "GET", status="Pending")
 
 
-def test_match_candidates_find_the_other_side(admin, agent, books):
-    out = bank_txn(admin, books, amount=77.77, withdrawal=True)
-    back = bank_txn(admin, books, amount=77.77, withdrawal=False)
-    found = agent.call("agent_tools.tools.match_candidates", "GET", bank_transaction=out)
-    assert back in {c["name"] for c in found}
+def test_a_transfer_pairs_with_its_other_side(admin, agent, books):
+    from eat.bank import bank_account_for
+
+    others = [a["name"] for a in admin.get_list("Account", filters={"company": books["company"], "account_type": "Bank", "is_group": 0})
+              if a["name"] != books["bank_gl"]]
+    if not others:
+        pytest.skip("the company has only one bank account")
+    other_bank = bank_account_for(admin, others[0])
+    amount = round(random.uniform(100, 999), 2)  # unique, so no earlier run's line is a second "other side"
+    out = admin.insert({"doctype": "Bank Transaction", "docstatus": 1, "date": books["date"], "bank_account": books["bank_account"],
+                        "withdrawal": amount, "description": "ONLINE TRANSFER TO SAVINGS"})["name"]
+    back = admin.insert({"doctype": "Bank Transaction", "docstatus": 1, "date": books["date"], "bank_account": other_bank,
+                         "deposit": amount, "description": "ONLINE TRANSFER FROM CHECKING"})["name"]
+    filed = agent._request("POST", "/api/method/agent_tools.engine.run", json={})["filed"]
+    transfer = next(f for f in filed if f["bank_transaction"] in (out, back))
+    doc = admin.get_doc("Agent Proposal", transfer["name"])
+    assert doc["proposal_type"] == "Internal Transfer" and {doc["bank_transaction"], doc["other_bank_transaction"]} == {out, back}
+    assert (doc["confidence"], doc["tier"]) == (97, "Bulk")
+    [applied] = admin.call("agent_tools.api.approve", names=[doc["name"]])
+    assert applied["status"] == "Applied", applied
+    assert {admin.get_doc("Bank Transaction", n)["status"] for n in (out, back)} == {"Reconciled"}
+
+
+def test_rules_engine_decides_what_it_can_and_scores_it(admin, agent, books, tmp_path):
+    from eat.bank import import_csv
+
+    tag = word()
+    payee = f"Lantern Cafe {tag}"
+    # Twelve past purchases from this payee, all to the expense account: the payee index learns them on submit.
+    for i in range(12):
+        admin.insert({"doctype": "Journal Entry", "docstatus": 1, "company": books["company"], "posting_date": books["date"],
+                      "user_remark": f"QBO Cash {i} {payee}", "accounts": [
+                          {"account": books["bank_gl"], "credit_in_account_currency": 20 + i, "user_remark": payee},
+                          {"account": books["expense"], "debit_in_account_currency": 20 + i,
+                           "cost_center": admin.get_list("Cost Center", filters={"company": books["company"], "is_group": 0}, limit=1)[0]["name"]}]})
+    csv = tmp_path / "statement.csv"
+    csv.write_text(f"Date,Description,Amount\n{books['date']},POS DEBIT LANTERN CAFE {tag} #4471,-24.50\n"
+                   f"{books['date']},NEVER SEEN BEFORE {tag},-9.99\n")
+    import_csv(admin, csv, books["bank_gl"])
+
+    out = agent._request("POST", "/api/method/agent_tools.engine.run", json={})
+    mine = [f for f in out["filed"] if tag in (admin.get_doc("Agent Proposal", f["name"])["description"] or "")]
+    assert len(mine) == 1
+    filed = admin.get_doc("Agent Proposal", mine[0]["name"])
+    assert filed["proposal_type"] == "Categorize Bank Transaction" and filed["account"] == books["expense"]
+    assert (filed["confidence"], filed["tier"], filed["source"]) == (93, "Bulk", "rules engine")
+    assert any(tag in line["description"] and line["reason"].startswith("no history") for line in out["left"])
+
+    # Running it again files nothing new for these lines.
+    again = agent._request("POST", "/api/method/agent_tools.engine.run", json={})
+    assert not [f for f in again["filed"] if f["bank_transaction"] == filed["bank_transaction"]]
+
+
+def test_the_agent_cannot_raise_a_score(admin, agent, books):
+    p = propose(agent, "Categorize Bank Transaction", {"bank_transaction": bank_txn(admin, books), "account": books["expense"]})
+    doc = admin.get_doc("Agent Proposal", p["name"])
+    assert doc["agent_confidence"] == 90 and doc["confidence"] < 90  # what the agent said is kept, not used
+    flagged = agent.call("agent_tools.api.propose", proposal_type="Categorize Bank Transaction", summary="flagged",
+                         payload={"bank_transaction": bank_txn(admin, books), "account": books["expense"]},
+                         rationale="test", confidence=99, warning_flags=["possible_duplicate"])
+    assert flagged["tier"] == "Hold" and flagged["evidence"]["flags"] == ["possible_duplicate"]

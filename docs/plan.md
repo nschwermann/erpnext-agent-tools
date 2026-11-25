@@ -79,6 +79,20 @@ Anything that can't be mapped goes to `unmapped.csv` for a person to decide. Not
 
 **Agent Action Log.** `before_request`/`after_request` hooks record user, tool (from an `X-Agent-Tool` header, or the method or resource path), arguments, HTTP status, outcome (OK, Denied, Error), duration, and the proposal touched. Administrator's and approvers' own requests aren't logged here; ERPNext's version history covers what they change.
 
+## The rules engine and the score (phase 1)
+Most bank lines repeat what the books already show, so a deterministic pass decides them; the LLM only sees what's left.
+
+**Payee index** (`Agent Payee Account`, `payees.py`). For each payee and account: uses, last use, recent amounts. A journal entry with one bank or cash line is a payee's transaction; the payee is that line's remark (migrated QBO purchases put the payee there, and approved bank entries do too), else a party, else the entry's remark. `doc_events` update it on submit and cancel; `payees.rebuild` rebuilds it. A bank description matches a payee when it contains every payee word; two of three words is a partial match; one shared word ("GAS") is not a match.
+
+**Engine** (`engine.run`, MCP `run_rules`, CLI `eat agent rules`). For each unreconciled line, in order:
+1. your Bank Transaction Rules (ERPNext's own);
+2. a transfer: the opposite amount in another of your accounts within 5 days (both lines reconcile together), or a transfer or card-payment description naming one of your accounts ("MASTERCARD ONLINE PMT");
+3. a match: ERPNext's matching, exact amount within 45 days;
+4. the payee's history: its most-used account.
+It files each as an Agent Proposal and returns the rest with the reason. A line a person rejected isn't proposed again.
+
+**Score** (`logic.py`, `rule-v0`, computed in each executor's `prepare`, never by the agent). Categorize: (uses of the account + 1) / (uses + 2), lowered for a partial payee match, an amount outside the usual range or old history, capped for little history. Match: 97 with equal references, 90 when the description names the voucher's payee, else 60 split across same-amount candidates; a different reference caps it at 35. Transfer: 97 with the other side found, 80 when only the description names the account. A bank rule you made: 95. Tiers: Bulk 90+ with 10+ uses, Review 50 to 89, Hold below 50. A possible duplicate (same payee and amount already booked through another of your accounts within 7 days) forces Hold. The agent's own number is kept as `agent_confidence`; its flags can only lower a tier. Calibration on real labels, and optional Jev judgments, come next: see the confidence research.
+
 ## Agent tools (MCP)
 **Read**
 - `list_accounts`

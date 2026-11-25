@@ -1,0 +1,137 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-11-25 12:00:00",
+ "description": "How often each payee has been posted to each account, kept up to date as entries post. The rules engine scores categorizations from it.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "company",
+  "payee",
+  "payee_key",
+  "direction",
+  "cb_1",
+  "account",
+  "uses",
+  "last_used",
+  "last_voucher",
+  "last_voucher_type",
+  "amounts"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Company",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payee",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Payee",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payee_key",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Payee Key",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "direction",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Direction",
+   "options": "Out\nIn",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "account",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Account",
+   "options": "Account",
+   "read_only": 1
+  },
+  {
+   "fieldname": "uses",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Uses",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_used",
+   "fieldtype": "Date",
+   "label": "Last Used",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_voucher",
+   "fieldtype": "Dynamic Link",
+   "label": "Last Voucher",
+   "options": "last_voucher_type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_voucher_type",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Last Voucher Type",
+   "options": "DocType",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amounts",
+   "fieldtype": "Code",
+   "label": "Recent Amounts",
+   "options": "JSON",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-11-25 12:00:00",
+ "modified_by": "Administrator",
+ "module": "Agent Tools",
+ "name": "Agent Payee Account",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Agent"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Agent Approver"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "sort_field": "uses",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "payee"
+}
