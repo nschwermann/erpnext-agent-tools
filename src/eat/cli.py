@@ -72,6 +72,35 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def cmd_agent_provision(args: argparse.Namespace) -> int:
+    import os
+    from .erp.client import ERPClient
+    from .mcp.server import credentials_path
+    keys = ERPClient().call("agent_tools.api.provision_agent", email=args.email, full_name=args.name)
+    path = credentials_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(keys, f)
+    print(f"Agent user {keys['user']} (Auditor + Agent). Key saved to {path}")
+    return 0
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    from .mcp.server import main as serve
+    serve()
+    return 0
+
+
+def cmd_bank_import(args: argparse.Namespace) -> int:
+    from pathlib import Path
+    from .bank import import_csv
+    from .erp.client import ERPClient
+    stats = import_csv(ERPClient(), Path(args.csv), args.account)
+    print(f"{stats['added']} added, {stats['skipped']} already imported, into {stats['bank_account']}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="eat", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -106,6 +135,19 @@ def main(argv: list[str] | None = None) -> int:
     ve = mig.add_parser("verify", help="Compare QBO and ERPNext trial balances at every month-end")
     ve.add_argument("--snapshot", help="Snapshot directory (default: latest)")
     ve.set_defaults(func=cmd_verify)
+
+    agent = sub.add_parser("agent", help="The agent's ERPNext user").add_subparsers(dest="agent_cmd", required=True)
+    pr = agent.add_parser("provision", help="Create the read-only agent user and save its API key (needs an admin login)")
+    pr.add_argument("--email", default="agent@eat.localhost")
+    pr.add_argument("--name", default="Bookkeeping Agent")
+    pr.set_defaults(func=cmd_agent_provision)
+    sub.add_parser("mcp", help="Run the MCP server on stdio, as the agent user").set_defaults(func=cmd_mcp)
+
+    bank = sub.add_parser("bank", help="Bank statements").add_subparsers(dest="bank_cmd", required=True)
+    bi = bank.add_parser("import", help="Import a statement CSV as Bank Transactions (Date, Description, Amount)")
+    bi.add_argument("csv")
+    bi.add_argument("--account", required=True, help='Ledger account, e.g. "Checking - SCU3"')
+    bi.set_defaults(func=cmd_bank_import)
 
     args = p.parse_args(argv)
     return args.func(args)

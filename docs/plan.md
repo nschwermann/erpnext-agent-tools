@@ -8,7 +8,7 @@ Frappe v16 ships a generic MCP endpoint (`/api/v2/mcp`), and several community s
 
 1. **Read-only enforced by the server.** The agent's ERPNext user has the `Agent` role. That role can read accounting doctypes and create `Agent Proposal` documents, and nothing else. A direct `POST /api/resource/Journal Entry` with the agent's key returns 403.
 2. **Human approval inside ERPNext.** A user with `Agent Approver` approves or rejects proposals in Desk, one at a time or in bulk. The approved action runs as that user.
-3. **An audit trail inside your own ERP.** Every tool call writes an `Agent Action Log` row, and no role can delete one. Ledger doctypes already keep field-level history (`track_changes`).
+3. **An audit trail inside your own ERP.** Every API request by an agent user, allowed or denied, writes an `Agent Action Log` row from a server-side request hook, so a client can't skip it. No role can edit or delete one. Ledger doctypes already keep field-level history (`track_changes`).
 4. **Domain tools, not CRUD.** The tools cover unreconciled bank transactions, how similar transactions were posted before, and proposals to categorize, match, transfer or add a bank rule. The calling agent does the reasoning, so the server needs no LLM key.
 
 ## Components
@@ -61,6 +61,24 @@ Anything that can't be mapped goes to `unmapped.csv` for a person to decide. Not
 - Diffs QBO's trial balance against ERPNext's at every month-end, account by account. The target is 0.00 everywhere.
 - Also compares A/R and A/P aging totals and document counts.
 
+## The approval app (`agent_tools`)
+**Roles.** An agent user holds exactly `Auditor` (ERPNext's read-only accounting role) and `Agent`. `Agent` adds read access to the banking and party doctypes Auditor lacks, and create on Agent Proposal. Nothing else, so every ledger write with the agent's key is a 403. `eat`'s setup creates the user with `agent_tools.api.provision_agent` (System Manager only), which refuses a user that holds any other role. `Agent Approver` reviews proposals; a user with the `Agent` role can't approve, and nobody can approve their own proposal.
+
+**Agent Proposal.** `agent_tools.api.propose(proposal_type, summary, payload, rationale, confidence)` creates one, Pending. The server validates the payload as the agent and writes the **preview** itself (the exact lines that will post), so the approver reads what will run, not the agent's description of it. After creation a proposal can't be edited or deleted by anyone, Administrator included; only `approve` and `reject` change its review fields.
+
+**Approval.** `agent_tools.api.approve(names)` (form button, or bulk from the list) runs each proposal through ERPNext's own APIs **as the approver**, with the approver's permissions. Each runs in a savepoint: a failure rolls back, the proposal becomes Failed with the error, and it can be approved again after the cause is fixed. Applied proposals link to what they created.
+
+| Type | Payload | On approval |
+|---|---|---|
+| Categorize Bank Transaction | `bank_transaction`, `account` (or `splits`), optional party | `create_bank_entry_and_reconcile` (a Credit Card Entry for card accounts) |
+| Match Bank Transaction | `bank_transaction`, `vouchers` | `reconcile_vouchers` |
+| Internal Transfer | `bank_transaction`, `other_account`, optional `mirror_transaction` | `create_internal_transfer` |
+| Journal Entry | `company`, `posting_date`, balanced `accounts` | inserts and submits the journal entry |
+| Bank Transaction Rule | the rule's fields and `description_rules` | inserts the rule |
+| Customer, Supplier | name and a few allowed fields | inserts the party |
+
+**Agent Action Log.** `before_request`/`after_request` hooks record user, tool (from an `X-Agent-Tool` header, or the method or resource path), arguments, HTTP status, outcome (OK, Denied, Error), duration, and the proposal touched. Administrator's and approvers' own requests aren't logged here; ERPNext's version history covers what they change.
+
 ## Agent tools (MCP)
 **Read**
 - `list_accounts`
@@ -83,7 +101,11 @@ Anything that can't be mapped goes to `unmapped.csv` for a person to decide. Not
 | `propose_bank_rule` | creates a Bank Transaction Rule |
 | `propose_party` | creates the party |
 
-**Bank data in:** `eat bank import --csv` goes through Bank Statement Import.
+**How they're served.** Reads are whitelisted methods in `agent_tools.tools`, one request per tool, so each call is one Action Log row; the MCP server tags it with the tool name (`X-Agent-Tool`). `similar_history` matches payee words from the bank description against journal entry remarks (migrated QBO purchases carry the payee there, and so do bank entries the agent created) and supplier names on purchase invoices, and returns the accounts used, how often, typical amounts and examples. `match_candidates` is ERPNext's own `get_linked_payments` with exact amounts within 45 days.
+
+**The MCP server** (`eat mcp`, stdio) only takes the agent user's key (`eat agent provision` saves it to `$EAT_DATA_DIR/agent.json`), never an admin login, and exits if `agent_tools.api.whoami` shows any role beyond Agent and Auditor. Its instructions tell the agent the workflow: match first, then history, honest confidence, and no guessing where there's no evidence.
+
+**Bank data in:** `eat bank import <csv> --account <ledger account>` creates Bank Transactions directly (run as a person), each with a stable `transaction_id`, so re-importing a statement adds nothing. Later: Mercury's API and Amex CSVs.
 
 ## Phases
 | Phase | What |
@@ -92,8 +114,8 @@ Anything that can't be mapped goes to `unmapped.csv` for a person to decide. Not
 | P1 | Extract: snapshot the sandbox company |
 | P2 | Map, plan, apply |
 | P3 | Verify: trial balances at 0.00 at every month-end |
-| P4 | Frappe app: proposals, approval, action log, roles |
-| P5 | MCP server and the bank categorization flow |
+| P4 | Frappe app: proposals, approval, action log, roles (done) |
+| P5 | MCP server and the bank categorization flow (done) |
 | P6 | README, architecture diagram, demo video, publish |
 
 ## Verification
@@ -102,5 +124,5 @@ Anything that can't be mapped goes to `unmapped.csv` for a person to decide. Not
   - idempotency (applying twice creates no duplicates);
   - plan-hash enforcement.
 - **Integration:** run extract, plan, apply and verify against the local site on the sandbox company. `verify.md` must show 0.00 at every month-end.
-- **Safety:** with the agent key, a direct ledger write returns 403, `propose_*` creates only a proposal, and every call is logged.
+- **Safety:** `tests/integration/test_agent_tools.py`. With the agent key, direct writes return 403; a proposal applies only on approval, as the approver; a failed apply rolls back and can be retried; proposals and log rows can't be edited or deleted, even by Administrator; every agent request, including denied ones, is logged.
 - **End to end:** start an agent with `claude mcp add eat -- uv run eat mcp`, import a synthetic statement, have the agent propose categories, approve them in Desk, and check the reconciled Bank Transactions.

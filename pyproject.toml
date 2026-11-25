@@ -5,11 +5,9 @@ description = "Migrate QuickBooks Online books to ERPNext, then let agents work 
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "mcp>=2.3",
     "requests>=2.31",
 ]
-
-[project.optional-dependencies]
-mcp = ["mcp>=1.2"]
 
 [project.scripts]
 eat = "eat.cli:main"
@@ -26,5 +24,5 @@ packages = ["src/eat"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "frappe_app/agent_tools"]
 addopts = "-m 'not integration'"

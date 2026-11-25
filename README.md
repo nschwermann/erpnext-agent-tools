@@ -4,7 +4,7 @@ Move a QuickBooks Online company to [ERPNext](https://erpnext.com) with its **fu
 
 [![Demo: QuickBooks trial balance and ERPNext trial balance, both $51,090.83](docs/media/migration-demo-poster.jpg)](docs/media/migration-demo.mp4)
 
-▶ **[Watch the 90-second demo](docs/media/migration-demo.mp4)**: a QuickBooks sandbox company with three fiscal years of history, migrated into an empty ERPNext, then checked account by account.
+▶ **[Watch the two-minute narrated demo](docs/media/migration-demo.mp4)**: a QuickBooks sandbox company with three fiscal years of history, migrated into an empty ERPNext, then checked account by account.
 
 ## What it does today
 
@@ -30,14 +30,25 @@ A naive migration doesn't balance. The parts that took work:
 
 Anything that can't be mapped exactly lands in `unmapped.csv` for a person to decide. Nothing is guessed.
 
-## Next: agent tools on ERPNext
+## Agent tools on ERPNext
 
-An MCP server plus the `agent_tools` Frappe app, so any agent can work the books safely:
+An MCP server (`eat mcp`) plus the `agent_tools` Frappe app, so any MCP client can work the books safely:
 
 - **Read-only, enforced by the server.** The agent's ERPNext user can read ledgers and create *Agent Proposals*, and nothing else. A direct write with its API key gets a 403.
 - **Approval in ERPNext.** A person with the Agent Approver role approves proposals in ERPNext's own UI, one at a time or in bulk.
-- **Audited inside your own ERP.** Every tool call is logged in an append-only Agent Action Log.
-- **Domain tools, not CRUD.** "What's unreconciled?", "how was this kind of transaction categorized before?", "propose categorizing, matching or a bank rule". The calling agent does the reasoning.
+- **Audited inside your own ERP.** Every request the agent makes, allowed or denied, is logged server-side in an append-only Agent Action Log.
+- **What you approve is what runs.** The server writes each proposal's preview from its payload, and nobody, Administrator included, can edit a proposal after it's filed.
+- **Domain tools, not CRUD.** `list_bank_transactions`, `match_candidates`, `similar_history` (how this payee was posted before), `trial_balance`, `general_ledger`, and `propose_categorization`, `propose_match`, `propose_transfer`, `propose_bank_rule`, `propose_journal_entry`, `propose_party`. The calling agent does the reasoning; the server needs no LLM key.
+
+On the demo company, Claude Code with only these tools worked a 14-line bank statement in one pass: it matched four lines to existing payments, categorized five from payee history (30 of 31 past Chin's Gas charges went to Fuel), proposed a transfer and three bank rules, and left four for a person with the question that would settle each. Nothing posted until approved in ERPNext.
+
+```sh
+uv run eat agent provision                                   # read-only agent user; key saved to $EAT_DATA_DIR
+uv run eat bank import demo/bank/checking-2026-11.csv --account "Checking - SCU3"
+claude --mcp-config demo/agent/mcp.json "$(cat demo/agent/work-the-bank-queue.md)"
+```
+
+Then review at http://localhost:8080/desk/agent-proposal: approve one, or select several and approve in bulk.
 
 The design is in [`docs/plan.md`](docs/plan.md).
 
@@ -59,8 +70,8 @@ Or run the whole demo with `demo/migrate-demo.sh` (see [`demo/README.md`](demo/R
 ## Tests
 
 ```sh
-uv run pytest                    # 38 unit tests, under a second, no network
-uv run pytest -m integration     # against the local ERPNext: synthetic company, then the sandbox, verified
+uv run pytest                    # 63 unit tests, under a second, no network
+uv run pytest -m integration     # against the local ERPNext: the agent safety model, then both migrations, verified
 ```
 
 The unit tests run on a small synthetic company built to contain every edge case above, with an in-memory fake of ERPNext for the apply step.
@@ -72,7 +83,9 @@ The unit tests run on a small synthetic company built to contain every edge case
 | `src/eat/qbo/` | Read-only QuickBooks client and snapshot extractor |
 | `src/eat/migrate/` | Mapping, plan, apply, verify |
 | `src/eat/erp/` | ERPNext REST client |
+| `src/eat/mcp/` | MCP server for agents (stdio), as the read-only agent user |
+| `src/eat/bank.py` | Bank statement CSV import |
 | `frappe_app/agent_tools/` | Frappe app installed into ERPNext |
 | `docker/` | Local ERPNext v16 with the app |
 | `scripts/seed_sandbox.py` | Posts multi-year history into an Intuit *sandbox* (the only code that writes to QuickBooks) |
-| `demo/` | Demo script, runbook, and the video's sources |
+| `demo/` | Demo script, runbook, the video's sources, a synthetic bank statement and the agent's MCP config |

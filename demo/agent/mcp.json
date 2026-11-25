@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "eat": {
+      "command": "uv",
+      "args": ["run", "--quiet", "--directory", ".", "eat", "mcp"],
+      "env": {"EAT_AGENT_CLIENT": "claude-code"}
+    }
+  }
+}
