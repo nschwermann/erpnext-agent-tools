@@ -1,0 +1,29 @@
+{
+  "voice": {
+    "name": "Eric",
+    "voice_id": "cjVigY5qzO86Huf0OWal",
+    "model_id": "eleven_multilingual_v2",
+    "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": true, "speed": 1.06}
+  },
+  "lines": {
+    "title": "QuickBooks Online to ERPNext. The full history, verified to the cent.",
+    "qbo1": "This is a QuickBooks Online sandbox company. Intuit's sample data, plus two seeded years of history, from January 2024 to November 2026.",
+    "qbo2": "Ninety accounts, with sub-accounts. Banks, cards, receivables, payables, income, expenses and equity.",
+    "qbo3": "Invoices, payments, bills, expenses, deposits, transfers and journal entries. About three hundred in all.",
+    "qbo4": "And QuickBooks' own trial balance, as of November 24th, 2026.",
+    "qbo5": "The total is fifty-one thousand, ninety dollars and eighty-three cents. ERPNext has to match it, account by account.",
+    "step0": "First, ERPNext is reset to an empty site.",
+    "step1": "Extract takes a read-only snapshot of QuickBooks. Every record, and a trial balance for every month-end.",
+    "step2": "Plan is a dry run. It lists every document to be created, for review. Nothing is written yet. Seven records that don't map exactly are flagged for a person. Nothing is guessed.",
+    "step3": "Apply writes the plan to ERPNext, and stamps every document with its QuickBooks ID.",
+    "step3-done": "Five hundred twelve documents, in about twenty-five seconds.",
+    "step4": "Verify compares QuickBooks' trial balance with ERPNext's, account by account, at all thirty-five month-ends. Every difference is zero. Customer and vendor balances match too.",
+    "step5": "Run apply again, and nothing is created twice.",
+    "erp1": "Now ERPNext's own trial balance report, for 2026. Same accounts, same balances.",
+    "erp2": "The total is fifty-one thousand, ninety dollars and eighty-three cents. The same to the cent.",
+    "erp3": "A QuickBooks parent that held its own postings becomes a group. Those postings move to a new account, labeled Other.",
+    "erp4": "Every record keeps its QuickBooks reference, so it traces back to the source.",
+    "erp5": "Each finished year is closed into Retained Earnings, with a Period Closing Voucher.",
+    "end": "Thirty-five month-ends. Three fiscal years. Zero difference. Next: agent tools on ERPNext. Read-only by default, every write approved by a person, and fully audited."
+  }
+}
