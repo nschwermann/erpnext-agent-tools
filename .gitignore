@@ -1,0 +1,23 @@
+# Secrets / credentials: never commit
+.env
+.env.*
+!.env.example
+*.creds.json
+
+# Financial data: QBO snapshots, plans and run journals live in $EAT_DATA_DIR, never here
+data/
+snapshots/
+runs/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# OS / editor
+.DS_Store
+*.swp

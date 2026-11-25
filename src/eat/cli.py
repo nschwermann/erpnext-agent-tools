@@ -1,0 +1,115 @@
+"""`eat` command line: QBO -> ERPNext migration and the agent MCP server."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date
+
+
+def cmd_qbo_check(args: argparse.Namespace) -> int:
+    from .qbo.client import QBOClient
+    c = QBOClient()
+    env = "sandbox" if c.creds.sandbox else "production"
+    print(f"Connected to {c.company_info().get('CompanyName')} ({env}, realm {c.realm_id})")
+    return 0
+
+
+def cmd_auth_url(args: argparse.Namespace) -> int:
+    from .qbo.auth import auth_url
+    print(json.dumps(auth_url(), indent=2))
+    return 0
+
+
+def cmd_exchange(args: argparse.Namespace) -> int:
+    from .qbo.auth import exchange
+    print(json.dumps(exchange(args.code, args.realm_id, args.state, args.returned_state, args.env), indent=2))
+    return 0
+
+
+def cmd_extract(args: argparse.Namespace) -> int:
+    from .qbo.client import QBOClient
+    from .qbo.extract import extract
+    c = QBOClient()
+    if not c.creds.sandbox and not args.production:
+        print("Refusing to snapshot a production company without --production.", file=sys.stderr)
+        return 2
+    out = extract(c, as_of=date.fromisoformat(args.as_of) if args.as_of else None)
+    print(f"Snapshot written to {out}")
+    return 0
+
+
+def cmd_plan(args: argparse.Namespace) -> int:
+    from .migrate import plan as planmod
+    from .migrate.snapshot import Snapshot
+    snap = Snapshot(args.snapshot) if args.snapshot else Snapshot.latest()
+    p = planmod.build(snap, timezone=args.timezone, include_transactions=not args.masters_only)
+    out, digest = planmod.write(p, snap)
+    print(f"{len(p.ops)} operations, {len(p.unmapped)} unmapped. Review {out}/plan.md (hash {digest[:12]})")
+    return 0
+
+
+def cmd_apply(args: argparse.Namespace) -> int:
+    from .erp.client import ERPClient
+    from .migrate import plan as planmod
+    from .migrate.apply import Applier
+    from .migrate.snapshot import Snapshot
+    snap = Snapshot(args.snapshot) if args.snapshot else Snapshot.latest()
+    stats = Applier(ERPClient(), planmod.run_dir(snap)).apply(stop_on_error=not args.keep_going)
+    print(stats)
+    return 1 if stats["failed"] else 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    from .erp.client import ERPClient
+    from .migrate import plan as planmod
+    from .migrate.snapshot import Snapshot
+    from .migrate.verify import Verifier
+    snap = Snapshot(args.snapshot) if args.snapshot else Snapshot.latest()
+    ok, out = Verifier(ERPClient(), snap, planmod.run_dir(snap)).verify()
+    print(f"{'PASS' if ok else 'FAIL'}: see {out}")
+    return 0 if ok else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="eat", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    qbo = sub.add_parser("qbo", help="QuickBooks Online (read-only)").add_subparsers(dest="qbo_cmd", required=True)
+    qbo.add_parser("check", help="Test the QBO connection").set_defaults(func=cmd_qbo_check)
+    qbo.add_parser("auth-url", help="Print an OAuth consent URL and state").set_defaults(func=cmd_auth_url)
+    exc = qbo.add_parser("exchange", help="Exchange an OAuth code and store tokens in 1Password")
+    exc.add_argument("--code", required=True)
+    exc.add_argument("--realm-id", required=True)
+    exc.add_argument("--state", required=True, help="State printed by auth-url")
+    exc.add_argument("--returned-state", required=True, help="State on the redirect URL")
+    exc.add_argument("--env", choices=["sandbox", "production"], default="sandbox")
+    exc.set_defaults(func=cmd_exchange)
+
+    mig = sub.add_parser("migrate", help="QBO -> ERPNext migration").add_subparsers(dest="mig_cmd", required=True)
+    ex = mig.add_parser("extract", help="Snapshot the QBO company to $EAT_DATA_DIR")
+    ex.add_argument("--as-of", help="Snapshot date for reports (default today)")
+    ex.add_argument("--production", action="store_true", help="Allow snapshotting a production company")
+    ex.set_defaults(func=cmd_extract)
+
+    pl = mig.add_parser("plan", help="Build the migration plan (dry run) from a snapshot")
+    pl.add_argument("--snapshot", help="Snapshot directory (default: latest)")
+    pl.add_argument("--timezone", default="America/Chicago")
+    pl.add_argument("--masters-only", action="store_true", help="Company, accounts, parties and items only")
+    pl.set_defaults(func=cmd_plan)
+    ap = mig.add_parser("apply", help="Apply the reviewed plan to ERPNext (idempotent, resumable)")
+    ap.add_argument("--snapshot", help="Snapshot directory (default: latest)")
+    ap.add_argument("--keep-going", action="store_true", help="Continue past failed operations")
+    ap.set_defaults(func=cmd_apply)
+
+    ve = mig.add_parser("verify", help="Compare QBO and ERPNext trial balances at every month-end")
+    ve.add_argument("--snapshot", help="Snapshot directory (default: latest)")
+    ve.set_defaults(func=cmd_verify)
+
+    args = p.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
