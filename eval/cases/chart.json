@@ -1,0 +1,1606 @@
+{
+ "source": "GET /api/resource/Account on the local ERPNext demo site (Intuit QBO sandbox company, migrated), 2026-11-25",
+ "company_abbr": "SCU3",
+ "accounts": [
+  {
+   "name": "Accounting - SCU3",
+   "account_name": "Accounting",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Legal & Professional Fees - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Accounts Payable (A/P) - SCU3",
+   "account_name": "Accounts Payable (A/P)",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Accounts Payable - SCU3",
+   "account_type": "Payable"
+  },
+  {
+   "name": "Accounts Payable - SCU3",
+   "account_name": "Accounts Payable",
+   "root_type": "Liability",
+   "is_group": 1,
+   "parent_account": "Current Liabilities - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Accounts Receivable (A/R) - SCU3",
+   "account_name": "Accounts Receivable (A/R)",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Accounts Receivable - SCU3",
+   "account_type": "Receivable"
+  },
+  {
+   "name": "Accounts Receivable - SCU3",
+   "account_name": "Accounts Receivable",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Current Assets - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Accrued Expenses - SCU3",
+   "account_name": "Accrued Expenses",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Current Liabilities - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Accumulated Depreciation - SCU3",
+   "account_name": "Accumulated Depreciation",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Fixed Assets - SCU3",
+   "account_type": "Accumulated Depreciation"
+  },
+  {
+   "name": "Administrative Expenses - SCU3",
+   "account_name": "Administrative Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Advertising - SCU3",
+   "account_name": "Advertising",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Application of Funds (Assets) - SCU3",
+   "account_name": "Application of Funds (Assets)",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": null,
+   "account_type": ""
+  },
+  {
+   "name": "Arizona Dept. of Revenue Payable - SCU3",
+   "account_name": "Arizona Dept. of Revenue Payable",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Other Current Liabilities - SCU3",
+   "account_type": "Tax"
+  },
+  {
+   "name": "Asset Received But Not Billed - SCU3",
+   "account_name": "Asset Received But Not Billed",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Stock Liabilities - SCU3",
+   "account_type": "Asset Received But Not Billed"
+  },
+  {
+   "name": "Automobile (Other) - SCU3",
+   "account_name": "Automobile (Other)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Automobile - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Automobile - SCU3",
+   "account_name": "Automobile",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Bank Accounts - SCU3",
+   "account_name": "Bank Accounts",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Current Assets - SCU3",
+   "account_type": "Bank"
+  },
+  {
+   "name": "Bank Charges - SCU3",
+   "account_name": "Bank Charges",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Bank Overdraft Account - SCU3",
+   "account_name": "Bank Overdraft Account",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Loans (Liabilities) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Billable Expense Income - SCU3",
+   "account_name": "Billable Expense Income",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Income - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Board of Equalization Payable - SCU3",
+   "account_name": "Board of Equalization Payable",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Other Current Liabilities - SCU3",
+   "account_type": "Tax"
+  },
+  {
+   "name": "Bookkeeper - SCU3",
+   "account_name": "Bookkeeper",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Legal & Professional Fees - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Building Repairs - SCU3",
+   "account_name": "Building Repairs",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Maintenance and Repair - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Buildings - SCU3",
+   "account_name": "Buildings",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Fixed Assets - SCU3",
+   "account_type": "Fixed Asset"
+  },
+  {
+   "name": "CWIP Account - SCU3",
+   "account_name": "CWIP Account",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Fixed Assets - SCU3",
+   "account_type": "Capital Work in Progress"
+  },
+  {
+   "name": "Capital Equipment - SCU3",
+   "account_name": "Capital Equipment",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Fixed Assets - SCU3",
+   "account_type": "Fixed Asset"
+  },
+  {
+   "name": "Capital Stock - SCU3",
+   "account_name": "Capital Stock",
+   "root_type": "Equity",
+   "is_group": 0,
+   "parent_account": "Equity - SCU3",
+   "account_type": "Equity"
+  },
+  {
+   "name": "Cash - SCU3",
+   "account_name": "Cash",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Cash In Hand - SCU3",
+   "account_type": "Cash"
+  },
+  {
+   "name": "Cash In Hand - SCU3",
+   "account_name": "Cash In Hand",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Current Assets - SCU3",
+   "account_type": "Cash"
+  },
+  {
+   "name": "Checking - SCU3",
+   "account_name": "Checking",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Bank Accounts - SCU3",
+   "account_type": "Bank"
+  },
+  {
+   "name": "Commission on Sales - SCU3",
+   "account_name": "Commission on Sales",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Commissions & fees - SCU3",
+   "account_name": "Commissions & fees",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Computer Repairs - SCU3",
+   "account_name": "Computer Repairs",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Maintenance and Repair - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Cost of Goods Sold - SCU3",
+   "account_name": "Cost of Goods Sold",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Stock Expenses - SCU3",
+   "account_type": "Cost of Goods Sold"
+  },
+  {
+   "name": "Cost of Labor (Other) - SCU3",
+   "account_name": "Cost of Labor (Other)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Cost of Labor - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Cost of Labor - SCU3",
+   "account_name": "Cost of Labor",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Job Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Cost of Sales - SCU3",
+   "account_name": "Cost of Sales",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Credit Cards - SCU3",
+   "account_name": "Credit Cards",
+   "root_type": "Liability",
+   "is_group": 1,
+   "parent_account": "Source of Funds (Liabilities) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Creditors - SCU3",
+   "account_name": "Creditors",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Accounts Payable - SCU3",
+   "account_type": "Payable"
+  },
+  {
+   "name": "Current Assets - SCU3",
+   "account_name": "Current Assets",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Application of Funds (Assets) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Current Liabilities - SCU3",
+   "account_name": "Current Liabilities",
+   "root_type": "Liability",
+   "is_group": 1,
+   "parent_account": "Source of Funds (Liabilities) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Customer Advances - SCU3",
+   "account_name": "Customer Advances",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Current Liabilities - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Debtors - SCU3",
+   "account_name": "Debtors",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Accounts Receivable - SCU3",
+   "account_type": "Receivable"
+  },
+  {
+   "name": "Decks and Patios (Job Expenses:Job Materials) - SCU3",
+   "account_name": "Decks and Patios (Job Expenses:Job Materials)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Job Materials (Job Expenses) - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Decks and Patios (Landscaping Services:Job Materials) - SCU3",
+   "account_name": "Decks and Patios (Landscaping Services:Job Materials)",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Job Materials (Landscaping Services) - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Depreciation (Truck) - SCU3",
+   "account_name": "Depreciation (Truck)",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Truck - SCU3",
+   "account_type": "Fixed Asset"
+  },
+  {
+   "name": "Depreciation - SCU3",
+   "account_name": "Depreciation",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": "Depreciation"
+  },
+  {
+   "name": "Design income - SCU3",
+   "account_name": "Design income",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Income - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Direct Expenses - SCU3",
+   "account_name": "Direct Expenses",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Direct Income - SCU3",
+   "account_name": "Direct Income",
+   "root_type": "Income",
+   "is_group": 1,
+   "parent_account": "Income - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Discounts given - SCU3",
+   "account_name": "Discounts given",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Income - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Disposal Fees - SCU3",
+   "account_name": "Disposal Fees",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Dividends Paid - SCU3",
+   "account_name": "Dividends Paid",
+   "root_type": "Equity",
+   "is_group": 0,
+   "parent_account": "Equity - SCU3",
+   "account_type": "Equity"
+  },
+  {
+   "name": "Dues & Subscriptions - SCU3",
+   "account_name": "Dues & Subscriptions",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Duties and Taxes - SCU3",
+   "account_name": "Duties and Taxes",
+   "root_type": "Liability",
+   "is_group": 1,
+   "parent_account": "Current Liabilities - SCU3",
+   "account_type": "Tax"
+  },
+  {
+   "name": "Earnest Money - SCU3",
+   "account_name": "Earnest Money",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Securities and Deposits - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Electronic Equipment - SCU3",
+   "account_name": "Electronic Equipment",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Fixed Assets - SCU3",
+   "account_type": "Fixed Asset"
+  },
+  {
+   "name": "Employee Advances - SCU3",
+   "account_name": "Employee Advances",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Loans and Advances (Assets) - SCU3",
+   "account_type": "Payable"
+  },
+  {
+   "name": "Employee Benefits Obligation - SCU3",
+   "account_name": "Employee Benefits Obligation",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Non-Current Liabilities - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Entertainment Expenses - SCU3",
+   "account_name": "Entertainment Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Equipment Rental (Job Expenses) - SCU3",
+   "account_name": "Equipment Rental (Job Expenses)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Job Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Equipment Rental - SCU3",
+   "account_name": "Equipment Rental",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Equipment Repairs - SCU3",
+   "account_name": "Equipment Repairs",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Maintenance and Repair - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Equity - SCU3",
+   "account_name": "Equity",
+   "root_type": "Equity",
+   "is_group": 1,
+   "parent_account": null,
+   "account_type": ""
+  },
+  {
+   "name": "Exchange Gain/Loss - SCU3",
+   "account_name": "Exchange Gain/Loss",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Expenses - SCU3",
+   "account_name": "Expenses",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": null,
+   "account_type": ""
+  },
+  {
+   "name": "Expenses Included In Asset Valuation - SCU3",
+   "account_name": "Expenses Included In Asset Valuation",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Stock Expenses - SCU3",
+   "account_type": "Expenses Included In Asset Valuation"
+  },
+  {
+   "name": "Expenses Included In Valuation - SCU3",
+   "account_name": "Expenses Included In Valuation",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Stock Expenses - SCU3",
+   "account_type": "Expenses Included In Valuation"
+  },
+  {
+   "name": "Fees Billed - SCU3",
+   "account_name": "Fees Billed",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Income - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Fixed Assets - SCU3",
+   "account_name": "Fixed Assets",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Application of Funds (Assets) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Fountain and Garden Lighting - SCU3",
+   "account_name": "Fountain and Garden Lighting",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Job Materials (Job Expenses) - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Fountains and Garden Lighting - SCU3",
+   "account_name": "Fountains and Garden Lighting",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Job Materials (Landscaping Services) - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Freight and Forwarding Charges - SCU3",
+   "account_name": "Freight and Forwarding Charges",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": "Chargeable"
+  },
+  {
+   "name": "Fuel - SCU3",
+   "account_name": "Fuel",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Automobile - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Furniture and Fixtures - SCU3",
+   "account_name": "Furniture and Fixtures",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Fixed Assets - SCU3",
+   "account_type": "Fixed Asset"
+  },
+  {
+   "name": "Gain/Loss on Asset Disposal - SCU3",
+   "account_name": "Gain/Loss on Asset Disposal",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Gas and Electric - SCU3",
+   "account_name": "Gas and Electric",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Utilities - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Impairment - SCU3",
+   "account_name": "Impairment",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Income - SCU3",
+   "account_name": "Income",
+   "root_type": "Income",
+   "is_group": 1,
+   "parent_account": null,
+   "account_type": ""
+  },
+  {
+   "name": "Indirect Expenses - SCU3",
+   "account_name": "Indirect Expenses",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Indirect Income - SCU3",
+   "account_name": "Indirect Income",
+   "root_type": "Income",
+   "is_group": 1,
+   "parent_account": "Income - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Installation (Job Expenses:Cost of Labor) - SCU3",
+   "account_name": "Installation (Job Expenses:Cost of Labor)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Cost of Labor - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Installation (Landscaping Services:Labor) - SCU3",
+   "account_name": "Installation (Landscaping Services:Labor)",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Labor - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Insurance (Other) - SCU3",
+   "account_name": "Insurance (Other)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Insurance - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Insurance - SCU3",
+   "account_name": "Insurance",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Interest Earned - SCU3",
+   "account_name": "Interest Earned",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Other Income (Group) - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Interest Expense - SCU3",
+   "account_name": "Interest Expense",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Interest Income - SCU3",
+   "account_name": "Interest Income",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Indirect Income - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Interest on Fixed Deposits - SCU3",
+   "account_name": "Interest on Fixed Deposits",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Indirect Income - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Inventory Asset - SCU3",
+   "account_name": "Inventory Asset",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Other Current Assets - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Investments - SCU3",
+   "account_name": "Investments",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Application of Funds (Assets) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Job Expenses (Other) - SCU3",
+   "account_name": "Job Expenses (Other)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Job Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Job Expenses - SCU3",
+   "account_name": "Job Expenses",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Job Materials (Job Expenses) (Other) - SCU3",
+   "account_name": "Job Materials (Job Expenses) (Other)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Job Materials (Job Expenses) - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Job Materials (Job Expenses) - SCU3",
+   "account_name": "Job Materials (Job Expenses)",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Job Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Job Materials (Landscaping Services) (Other) - SCU3",
+   "account_name": "Job Materials (Landscaping Services) (Other)",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Job Materials (Landscaping Services) - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Job Materials (Landscaping Services) - SCU3",
+   "account_name": "Job Materials (Landscaping Services)",
+   "root_type": "Income",
+   "is_group": 1,
+   "parent_account": "Landscaping Services - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Labor (Other) - SCU3",
+   "account_name": "Labor (Other)",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Labor - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Labor - SCU3",
+   "account_name": "Labor",
+   "root_type": "Income",
+   "is_group": 1,
+   "parent_account": "Landscaping Services - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Landscaping Services (Other) - SCU3",
+   "account_name": "Landscaping Services (Other)",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Landscaping Services - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Landscaping Services - SCU3",
+   "account_name": "Landscaping Services",
+   "root_type": "Income",
+   "is_group": 1,
+   "parent_account": "Income - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Lawyer - SCU3",
+   "account_name": "Lawyer",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Legal & Professional Fees - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Legal & Professional Fees (Other) - SCU3",
+   "account_name": "Legal & Professional Fees (Other)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Legal & Professional Fees - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Legal & Professional Fees - SCU3",
+   "account_name": "Legal & Professional Fees",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Legal Expenses - SCU3",
+   "account_name": "Legal Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Loan Payable - SCU3",
+   "account_name": "Loan Payable",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Other Current Liabilities - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Loans (Liabilities) - SCU3",
+   "account_name": "Loans (Liabilities)",
+   "root_type": "Liability",
+   "is_group": 1,
+   "parent_account": "Current Liabilities - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Loans and Advances (Assets) - SCU3",
+   "account_name": "Loans and Advances (Assets)",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Current Assets - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Long Term Liabilities - SCU3",
+   "account_name": "Long Term Liabilities",
+   "root_type": "Liability",
+   "is_group": 1,
+   "parent_account": "Source of Funds (Liabilities) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Long-term Provisions - SCU3",
+   "account_name": "Long-term Provisions",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Non-Current Liabilities - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Maintenance and Repair (Landscaping Services:Labor) - SCU3",
+   "account_name": "Maintenance and Repair (Landscaping Services:Labor)",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Labor - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Maintenance and Repair (Other) - SCU3",
+   "account_name": "Maintenance and Repair (Other)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Maintenance and Repair - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Maintenance and Repair - SCU3",
+   "account_name": "Maintenance and Repair",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Maintenance and Repairs - SCU3",
+   "account_name": "Maintenance and Repairs",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Cost of Labor - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Marketing Expenses - SCU3",
+   "account_name": "Marketing Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": "Chargeable"
+  },
+  {
+   "name": "Mastercard - SCU3",
+   "account_name": "Mastercard",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Credit Cards - SCU3",
+   "account_type": "Bank"
+  },
+  {
+   "name": "Meals and Entertainment - SCU3",
+   "account_name": "Meals and Entertainment",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Miscellaneous - SCU3",
+   "account_name": "Miscellaneous",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Other Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Miscellaneous Expenses - SCU3",
+   "account_name": "Miscellaneous Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": "Chargeable"
+  },
+  {
+   "name": "Non-Current Liabilities - SCU3",
+   "account_name": "Non-Current Liabilities",
+   "root_type": "Liability",
+   "is_group": 1,
+   "parent_account": "Source of Funds (Liabilities) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Notes Payable - SCU3",
+   "account_name": "Notes Payable",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Long Term Liabilities - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Office Equipment - SCU3",
+   "account_name": "Office Equipment",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Fixed Assets - SCU3",
+   "account_type": "Fixed Asset"
+  },
+  {
+   "name": "Office Expenses - SCU3",
+   "account_name": "Office Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Office Maintenance Expenses - SCU3",
+   "account_name": "Office Maintenance Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Office Rent - SCU3",
+   "account_name": "Office Rent",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Opening Balance Equity - SCU3",
+   "account_name": "Opening Balance Equity",
+   "root_type": "Equity",
+   "is_group": 0,
+   "parent_account": "Equity - SCU3",
+   "account_type": "Equity"
+  },
+  {
+   "name": "Original Cost - SCU3",
+   "account_name": "Original Cost",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Truck - SCU3",
+   "account_type": "Fixed Asset"
+  },
+  {
+   "name": "Other Current Assets - SCU3",
+   "account_name": "Other Current Assets",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Application of Funds (Assets) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Other Current Liabilities - SCU3",
+   "account_name": "Other Current Liabilities",
+   "root_type": "Liability",
+   "is_group": 1,
+   "parent_account": "Source of Funds (Liabilities) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Other Expenses - SCU3",
+   "account_name": "Other Expenses",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Other Income (Group) - SCU3",
+   "account_name": "Other Income (Group)",
+   "root_type": "Income",
+   "is_group": 1,
+   "parent_account": "Income - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Other Income - SCU3",
+   "account_name": "Other Income",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Income - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Other Portfolio Income - SCU3",
+   "account_name": "Other Portfolio Income",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Other Income (Group) - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Payroll Payable - SCU3",
+   "account_name": "Payroll Payable",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Accounts Payable - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Penalties & Settlements - SCU3",
+   "account_name": "Penalties & Settlements",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Other Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Permits - SCU3",
+   "account_name": "Permits",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Job Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Pest Control Services - SCU3",
+   "account_name": "Pest Control Services",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Income - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Plants and Machineries - SCU3",
+   "account_name": "Plants and Machineries",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Fixed Assets - SCU3",
+   "account_type": "Fixed Asset"
+  },
+  {
+   "name": "Plants and Soil (Job Expenses:Job Materials) - SCU3",
+   "account_name": "Plants and Soil (Job Expenses:Job Materials)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Job Materials (Job Expenses) - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Plants and Soil (Landscaping Services:Job Materials) - SCU3",
+   "account_name": "Plants and Soil (Landscaping Services:Job Materials)",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Job Materials (Landscaping Services) - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Postal Expenses - SCU3",
+   "account_name": "Postal Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Prepaid Expenses - SCU3",
+   "account_name": "Prepaid Expenses",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Current Assets - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Print and Stationery - SCU3",
+   "account_name": "Print and Stationery",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Promotional - SCU3",
+   "account_name": "Promotional",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Purchases - SCU3",
+   "account_name": "Purchases",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Refunds-Allowances - SCU3",
+   "account_name": "Refunds-Allowances",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Income - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Rent or Lease - SCU3",
+   "account_name": "Rent or Lease",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Repair & Maintenance (deleted) - SCU3",
+   "account_name": "Repair & Maintenance (deleted)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Retained Earnings - SCU3",
+   "account_name": "Retained Earnings",
+   "root_type": "Equity",
+   "is_group": 0,
+   "parent_account": "Equity - SCU3",
+   "account_type": "Equity"
+  },
+  {
+   "name": "Revaluation Surplus - SCU3",
+   "account_name": "Revaluation Surplus",
+   "root_type": "Equity",
+   "is_group": 0,
+   "parent_account": "Equity - SCU3",
+   "account_type": "Equity"
+  },
+  {
+   "name": "Round Off - SCU3",
+   "account_name": "Round Off",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": "Round Off"
+  },
+  {
+   "name": "ST 4% - SCU3",
+   "account_name": "ST 4%",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Duties and Taxes - SCU3",
+   "account_type": "Tax"
+  },
+  {
+   "name": "ST 6% - SCU3",
+   "account_name": "ST 6%",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Duties and Taxes - SCU3",
+   "account_type": "Tax"
+  },
+  {
+   "name": "ST 6.25% - SCU3",
+   "account_name": "ST 6.25%",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Duties and Taxes - SCU3",
+   "account_type": "Tax"
+  },
+  {
+   "name": "Salary - SCU3",
+   "account_name": "Salary",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Sales - SCU3",
+   "account_name": "Sales",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Direct Income - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Sales Expenses - SCU3",
+   "account_name": "Sales Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Sales of Product Income - SCU3",
+   "account_name": "Sales of Product Income",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Income - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Savings - SCU3",
+   "account_name": "Savings",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Bank Accounts - SCU3",
+   "account_type": "Bank"
+  },
+  {
+   "name": "Secured Loans - SCU3",
+   "account_name": "Secured Loans",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Loans (Liabilities) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Securities and Deposits - SCU3",
+   "account_name": "Securities and Deposits",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Current Assets - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Service - SCU3",
+   "account_name": "Service",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Direct Income - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Services - SCU3",
+   "account_name": "Services",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Income - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Short-term Investments - SCU3",
+   "account_name": "Short-term Investments",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Current Assets - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Short-term Provisions - SCU3",
+   "account_name": "Short-term Provisions",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Current Liabilities - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Software - SCU3",
+   "account_name": "Software",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Fixed Assets - SCU3",
+   "account_type": "Fixed Asset"
+  },
+  {
+   "name": "Source of Funds (Liabilities) - SCU3",
+   "account_name": "Source of Funds (Liabilities)",
+   "root_type": "Liability",
+   "is_group": 1,
+   "parent_account": null,
+   "account_type": ""
+  },
+  {
+   "name": "Sprinklers and Drip Systems (Job Expenses:Job Materials) - SCU3",
+   "account_name": "Sprinklers and Drip Systems (Job Expenses:Job Materials)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Job Materials (Job Expenses) - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Sprinklers and Drip Systems (Landscaping Services:Job Materials) - SCU3",
+   "account_name": "Sprinklers and Drip Systems (Landscaping Services:Job Materials)",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Job Materials (Landscaping Services) - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Stationery & Printing - SCU3",
+   "account_name": "Stationery & Printing",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Stock Adjustment - SCU3",
+   "account_name": "Stock Adjustment",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Stock Expenses - SCU3",
+   "account_type": "Stock Adjustment"
+  },
+  {
+   "name": "Stock Assets - SCU3",
+   "account_name": "Stock Assets",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Current Assets - SCU3",
+   "account_type": "Stock"
+  },
+  {
+   "name": "Stock Expenses - SCU3",
+   "account_name": "Stock Expenses",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Direct Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Stock In Hand - SCU3",
+   "account_name": "Stock In Hand",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Stock Assets - SCU3",
+   "account_type": "Stock"
+  },
+  {
+   "name": "Stock Liabilities - SCU3",
+   "account_name": "Stock Liabilities",
+   "root_type": "Liability",
+   "is_group": 1,
+   "parent_account": "Current Liabilities - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Stock Received But Not Billed - SCU3",
+   "account_name": "Stock Received But Not Billed",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Stock Liabilities - SCU3",
+   "account_type": "Stock Received But Not Billed"
+  },
+  {
+   "name": "Supplies - SCU3",
+   "account_name": "Supplies",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Tax Assets - SCU3",
+   "account_name": "Tax Assets",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Current Assets - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Tax Expense - SCU3",
+   "account_name": "Tax Expense",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Taxes & Licenses - SCU3",
+   "account_name": "Taxes & Licenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Telephone - SCU3",
+   "account_name": "Telephone",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Utilities - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Telephone Expenses - SCU3",
+   "account_name": "Telephone Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Temporary Accounts - SCU3",
+   "account_name": "Temporary Accounts",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Application of Funds (Assets) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Temporary Opening - SCU3",
+   "account_name": "Temporary Opening",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Temporary Accounts - SCU3",
+   "account_type": "Temporary"
+  },
+  {
+   "name": "Travel - SCU3",
+   "account_name": "Travel",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Travel Expenses - SCU3",
+   "account_name": "Travel Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Travel Meals - SCU3",
+   "account_name": "Travel Meals",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Truck (Other) - SCU3",
+   "account_name": "Truck (Other)",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Truck - SCU3",
+   "account_type": "Fixed Asset"
+  },
+  {
+   "name": "Truck - SCU3",
+   "account_name": "Truck",
+   "root_type": "Asset",
+   "is_group": 1,
+   "parent_account": "Fixed Assets - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Unapplied Cash Bill Payment Expense - SCU3",
+   "account_name": "Unapplied Cash Bill Payment Expense",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Unapplied Cash Payment Income - SCU3",
+   "account_name": "Unapplied Cash Payment Income",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Income - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Uncategorized Asset - SCU3",
+   "account_name": "Uncategorized Asset",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Other Current Assets - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Uncategorized Expense - SCU3",
+   "account_name": "Uncategorized Expense",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Expenses - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Uncategorized Income - SCU3",
+   "account_name": "Uncategorized Income",
+   "root_type": "Income",
+   "is_group": 0,
+   "parent_account": "Income - SCU3",
+   "account_type": "Income Account"
+  },
+  {
+   "name": "Undeposited Funds - SCU3",
+   "account_name": "Undeposited Funds",
+   "root_type": "Asset",
+   "is_group": 0,
+   "parent_account": "Other Current Assets - SCU3",
+   "account_type": "Cash"
+  },
+  {
+   "name": "Unsecured Loans - SCU3",
+   "account_name": "Unsecured Loans",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Loans (Liabilities) - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Utilities (Other) - SCU3",
+   "account_name": "Utilities (Other)",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Utilities - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Utilities - SCU3",
+   "account_name": "Utilities",
+   "root_type": "Expense",
+   "is_group": 1,
+   "parent_account": "Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Utility Expenses - SCU3",
+   "account_name": "Utility Expenses",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  },
+  {
+   "name": "Visa - SCU3",
+   "account_name": "Visa",
+   "root_type": "Liability",
+   "is_group": 0,
+   "parent_account": "Credit Cards - SCU3",
+   "account_type": "Bank"
+  },
+  {
+   "name": "Workers Compensation - SCU3",
+   "account_name": "Workers Compensation",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Insurance - SCU3",
+   "account_type": "Expense Account"
+  },
+  {
+   "name": "Write Off - SCU3",
+   "account_name": "Write Off",
+   "root_type": "Expense",
+   "is_group": 0,
+   "parent_account": "Indirect Expenses - SCU3",
+   "account_type": ""
+  }
+ ]
+}
