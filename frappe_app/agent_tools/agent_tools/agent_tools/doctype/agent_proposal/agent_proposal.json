@@ -6,21 +6,33 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "sb_decision",
+  "transaction_date",
+  "description",
+  "amount",
+  "cb_decision",
+  "decision",
+  "account",
+  "sb_why",
+  "rationale",
+  "cb_2",
+  "confidence",
+  "tier",
+  "agent_confidence",
+  "proposed_by",
+  "source",
+  "sb_proposal",
   "summary",
   "proposal_type",
   "cb_1",
   "status",
   "company",
   "bank_transaction",
-  "sb_why",
-  "rationale",
-  "cb_2",
-  "confidence",
-  "proposed_by",
-  "source",
+  "other_bank_transaction",
   "sb_payload",
   "payload",
   "preview",
+  "evidence",
   "sb_review",
   "reviewed_by",
   "reviewed_on",
@@ -32,9 +44,116 @@
  ],
  "fields": [
   {
-   "fieldname": "summary",
+   "fieldname": "sb_decision",
+   "fieldtype": "Section Break",
+   "label": "The decision"
+  },
+  {
+   "fieldname": "transaction_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Bank Description",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "description": "Negative is money out",
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Amount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_decision",
+   "fieldtype": "Column Break"
+  },
+  {
+   "bold": 1,
+   "description": "The account, match, transfer or rule the agent chose. Written by the server from the payload.",
+   "fieldname": "decision",
    "fieldtype": "Data",
    "in_list_view": 1,
+   "label": "Decision",
+   "length": 140,
+   "read_only": 1
+  },
+  {
+   "fieldname": "account",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Account",
+   "options": "Account",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_why",
+   "fieldtype": "Section Break",
+   "label": "Why"
+  },
+  {
+   "fieldname": "rationale",
+   "fieldtype": "Small Text",
+   "label": "Rationale",
+   "read_only_depends_on": "eval:!doc.__islocal"
+  },
+  {
+   "fieldname": "cb_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Computed by the server from the evidence (rule-v0): the same evidence always gets the same score.",
+   "fieldname": "confidence",
+   "fieldtype": "Percent",
+   "in_list_view": 1,
+   "label": "Confidence",
+   "read_only": 1
+  },
+  {
+   "description": "Bulk: safe to approve together. Review: one at a time. Hold: a person decides.",
+   "fieldname": "tier",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Tier",
+   "options": "Bulk\nReview\nHold",
+   "read_only": 1
+  },
+  {
+   "description": "What the agent estimated. Shown for reference; it doesn't drive anything.",
+   "fieldname": "agent_confidence",
+   "fieldtype": "Percent",
+   "label": "Agent's Own Confidence",
+   "read_only": 1
+  },
+  {
+   "fieldname": "proposed_by",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Proposed By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Data",
+   "label": "Agent Client",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_proposal",
+   "fieldtype": "Section Break",
+   "label": "Proposal"
+  },
+  {
+   "fieldname": "summary",
+   "fieldtype": "Data",
    "label": "Summary",
    "length": 240,
    "read_only_depends_on": "eval:!doc.__islocal",
@@ -43,7 +162,6 @@
   {
    "fieldname": "proposal_type",
    "fieldtype": "Select",
-   "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Type",
    "options": "Categorize Bank Transaction\nMatch Bank Transaction\nInternal Transfer\nJournal Entry\nBank Transaction Rule\nCustomer\nSupplier",
@@ -81,39 +199,10 @@
    "read_only_depends_on": "eval:!doc.__islocal"
   },
   {
-   "fieldname": "sb_why",
-   "fieldtype": "Section Break",
-   "label": "Why"
-  },
-  {
-   "fieldname": "rationale",
-   "fieldtype": "Small Text",
-   "label": "Rationale",
-   "read_only_depends_on": "eval:!doc.__islocal"
-  },
-  {
-   "fieldname": "cb_2",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "confidence",
-   "fieldtype": "Percent",
-   "in_list_view": 1,
-   "label": "Confidence",
-   "read_only_depends_on": "eval:!doc.__islocal"
-  },
-  {
-   "fieldname": "proposed_by",
+   "fieldname": "other_bank_transaction",
    "fieldtype": "Link",
-   "in_standard_filter": 1,
-   "label": "Proposed By",
-   "options": "User",
-   "read_only": 1
-  },
-  {
-   "fieldname": "source",
-   "fieldtype": "Data",
-   "label": "Agent Client",
+   "label": "Other Side (Transfer)",
+   "options": "Bank Transaction",
    "read_only": 1
   },
   {
@@ -136,6 +225,14 @@
    "fieldtype": "Long Text",
    "hidden": 1,
    "label": "Preview",
+   "read_only": 1
+  },
+  {
+   "description": "What the score was computed from.",
+   "fieldname": "evidence",
+   "fieldtype": "Code",
+   "label": "Evidence",
+   "options": "JSON",
    "read_only": 1
   },
   {
@@ -190,7 +287,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-11-24 13:00:00",
+ "modified": "2026-11-25 13:00:00",
  "modified_by": "Administrator",
  "module": "Agent Tools",
  "name": "Agent Proposal",
@@ -222,11 +319,11 @@
    "role": "System Manager"
   }
  ],
- "search_fields": "proposal_type,status,bank_transaction",
+ "search_fields": "decision,proposal_type,status,bank_transaction",
  "show_title_field_in_link": 0,
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "title_field": "summary",
+ "title_field": "description",
  "track_changes": 1
 }

@@ -1,13 +1,14 @@
 // Approve or reject Agent Proposals. Approval runs on the server, with the approver's permissions.
 frappe.provide("agent_tools");
 
-agent_tools.review = function (names, action, done) {
+// opts.quick: a single row's Approve posts at once, like accepting a line in QuickBooks' bank feed.
+agent_tools.review = function (names, action, done, opts = {}) {
 	const run = (note) =>
 		frappe
 			.call({
 				method: `agent_tools.api.${action}`,
 				args: { names, note },
-				freeze: true,
+				freeze: !opts.quick,
 				freeze_message: action === "approve" ? __("Applying...") : __("Rejecting..."),
 			})
 			.then((r) => {
@@ -25,7 +26,11 @@ agent_tools.review = function (names, action, done) {
 				done && done(rows);
 			});
 	if (action === "reject") {
-		frappe.prompt({ fieldname: "note", fieldtype: "Small Text", label: __("Why?") }, (v) => run(v.note), __("Reject"), __("Reject"));
+		// The note is optional; the agent reads it before proposing again.
+		frappe.prompt({ fieldname: "note", fieldtype: "Small Text", label: __("Why? (optional, the agent sees this)") },
+			(v) => run(v.note), __("Reject"), __("Reject"));
+	} else if (opts.quick) {
+		run();
 	} else {
 		frappe.confirm(__("Apply {0} proposal(s) now? Each one posts to the books as you.", [names.length]), () => run());
 	}

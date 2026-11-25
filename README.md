@@ -38,13 +38,15 @@ An MCP server (`eat mcp`) plus the `agent_tools` Frappe app, so any MCP client c
 - **Approval in ERPNext.** A person with the Agent Approver role approves proposals in ERPNext's own UI, one at a time or in bulk.
 - **Audited inside your own ERP.** Every request the agent makes, allowed or denied, is logged server-side in an append-only Agent Action Log.
 - **What you approve is what runs.** The server writes each proposal's preview from its payload, and nobody, Administrator included, can edit a proposal after it's filed.
+- **Rules first, AI for the rest.** A rules engine inside ERPNext decides the repeat work with no model at all: your bank rules, transfers and card payments, matches to existing payments, and each payee's history. Every proposal gets a score computed by the server from the evidence, so the same evidence always gets the same score, and a tier: Bulk, Review or Hold. The agent works only what the rules leave.
 - **Domain tools, not CRUD.** `list_bank_transactions`, `match_candidates`, `similar_history` (how this payee was posted before), `trial_balance`, `general_ledger`, and `propose_categorization`, `propose_match`, `propose_transfer`, `propose_bank_rule`, `propose_journal_entry`, `propose_party`. The calling agent does the reasoning; the server needs no LLM key.
 
-On the demo company, Claude Code with only these tools worked a 14-line bank statement in one pass: it matched four lines to existing payments, categorized five from payee history (30 of 31 past Chin's Gas charges went to Fuel), proposed a transfer and three bank rules, and left four for a person with the question that would settle each. Nothing posted until approved in ERPNext.
+On the demo company (a 13-line checking statement and a 3-line Mastercard statement), the rules engine filed 14 scored proposals with no model at all: 7 Bulk, 4 Review, 3 Hold. That includes four matches to existing payments, the card payment paired across both statements, and Chin's Gas to Fuel from 30 of 31 past uses. It held a check whose number didn't match the payment, and a car-wash charge already booked on the card. It left one line, a never-seen payee, for Claude, which declined to guess and asked the question that settles it. Nothing posted until approved in ERPNext.
 
 ```sh
 uv run eat agent provision                                   # read-only agent user; key saved to $EAT_DATA_DIR
 uv run eat bank import demo/bank/checking-2026-11.csv --account "Checking - SCU3"
+uv run eat agent rules                                       # the rules engine: no model, every proposal scored
 claude --mcp-config demo/agent/mcp.json "$(cat demo/agent/work-the-bank-queue.md)"
 ```
 

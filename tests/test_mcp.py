@@ -32,11 +32,13 @@ async def tag_and_propose():
     erp = FakeERP()
     server = build(Tools(erp))
     names = {t.name for t in await server.list_tools()}
-    assert {"list_bank_transactions", "similar_history", "propose_categorization", "propose_bank_rule"} <= names
+    assert {"run_rules", "list_bank_transactions", "similar_history", "propose_categorization", "propose_bank_rule"} <= names
     assert not any(n.startswith(("create", "update", "delete", "submit")) for n in names)
     await server.call_tool("propose_categorization", {"bank_transaction": "BT-1", "account": "Fuel - SC",
-                                                     "rationale": "30 of 31", "confidence": 94})
+                                                     "rationale": "30 of 31", "confidence": 94,
+                                                     "flags": ["amount_unusual"]})
     method, path, kw = erp.calls[-1]
     assert (method, path) == ("POST", "/api/method/agent_tools.api.propose")
     assert kw["headers"] == {"X-Agent-Tool": "propose_categorization"}
     assert kw["json"]["payload"] == {"bank_transaction": "BT-1", "account": "Fuel - SC"}
+    assert kw["json"]["warning_flags"] == ["amount_unusual"] and kw["json"]["confidence"] == 94

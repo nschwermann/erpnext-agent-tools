@@ -86,6 +86,19 @@ def cmd_agent_provision(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_agent_rules(args: argparse.Namespace) -> int:
+    from .mcp.server import agent_client
+    erp = agent_client()
+    out = erp._request("POST", "/api/method/agent_tools.engine.run", json={"bank_account": args.bank_account},
+                       headers={"X-Agent-Tool": "eat agent rules"})
+    for f in out["filed"]:
+        print(f"  {f['tier']:<7} {f['confidence']:>3}%  {f['decision']}")
+    print(f"Filed {len(out['filed'])}: " + ", ".join(f"{n} {t}" for t, n in out["by_tier"].items()))
+    for line in out["left"]:
+        print(f"  left    {line['description'][:40]:<40}  {line['reason']}")
+    return 0
+
+
 def cmd_mcp(args: argparse.Namespace) -> int:
     from .mcp.server import main as serve
     serve()
@@ -141,6 +154,9 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("--email", default="agent@eat.localhost")
     pr.add_argument("--name", default="Bookkeeping Agent")
     pr.set_defaults(func=cmd_agent_provision)
+    ru = agent.add_parser("rules", help="Run the rules engine as the agent: a scored proposal for every line it can decide")
+    ru.add_argument("--bank-account", help="Only this Bank Account")
+    ru.set_defaults(func=cmd_agent_rules)
     sub.add_parser("mcp", help="Run the MCP server on stdio, as the agent user").set_defaults(func=cmd_mcp)
 
     bank = sub.add_parser("bank", help="Bank statements").add_subparsers(dest="bank_cmd", required=True)

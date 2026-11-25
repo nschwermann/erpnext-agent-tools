@@ -30,16 +30,21 @@ PROPOSE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentH
 INSTRUCTIONS = """\
 You work an ERPNext company's books as a read-only agent. You can't change anything directly:
 every change is a proposal that a person approves in ERPNext, and every call you make is logged there.
+The server scores every proposal from the evidence (same evidence, same score). Your own confidence
+is recorded for reference only. You can't raise a score; flag a concern and it lowers the tier.
 
 Working bank transactions:
-1. list_bank_transactions for what's unreconciled. Skip any with a pending_proposal.
-2. match_candidates first: if an existing payment or invoice is this transaction, propose_match.
-3. Otherwise similar_history on the description: how this payee was posted before.
-   Propose a categorization only when the history supports it, and set confidence honestly:
-   a consistent history is high; a spread across accounts or a single prior use is lower; say why.
-4. A transfer between the company's own bank accounts is propose_transfer, not an expense.
-5. No history and no match: don't guess. Leave it, and say what a person needs to decide.
-6. Repeating payees with a consistent account are candidates for propose_bank_rule.
+1. run_rules first. It files proposals for every line the rules can decide (your bank rules, transfers
+   and card payments, matches to existing vouchers, payee history) and returns the lines it couldn't,
+   each with the reason. Don't redo what it filed.
+2. Work only the lines it left. For each: match_candidates, then similar_history.
+   - Propose only what the evidence supports, with a rationale a bookkeeper can check.
+   - A transfer between the company's own accounts, or a credit card payment, is propose_transfer.
+   - No history and no match: don't guess. Leave it, and say what a person needs to decide.
+3. Review what run_rules filed (list_proposals status=Pending): if something looks wrong, say so in your
+   summary. If you file a proposal with a concern, pass flags: possible_duplicate, history_looks_wrong,
+   amount_unusual, possibly_personal or description_ambiguous.
+4. Repeating payees with a consistent account are candidates for propose_bank_rule.
 Check list_proposals for rejections and their review notes before proposing the same thing again.
 """
 
@@ -75,10 +80,13 @@ class Tools:
         params = {k: v for k, v in params.items() if v is not None}
         return self.erp._request("GET", f"/api/method/{method}", params=params, headers={"X-Agent-Tool": tool})
 
+    def post(self, tool: str, method: str, **body) -> Any:
+        return self.erp._request("POST", f"/api/method/{method}", json=body, headers={"X-Agent-Tool": tool})
+
     def propose(self, tool: str, proposal_type: str, summary: str, payload: dict, rationale: str,
-                confidence: float) -> dict:
+                confidence: Optional[float], flags: Optional[list[str]] = None) -> dict:
         body = {"proposal_type": proposal_type, "summary": summary[:240], "payload": payload,
-                "rationale": rationale, "confidence": confidence}
+                "rationale": rationale, "confidence": confidence, "warning_flags": flags or []}
         return self.erp._request("POST", "/api/method/agent_tools.api.propose", json=body, headers={"X-Agent-Tool": tool})
 
 
@@ -95,6 +103,15 @@ def build(tools: Tools) -> MCPServer:
                 raise ToolError(re.sub(r"^\d{3} ", "", str(e).split(": ", 1)[-1])) from None
         return wrapper
 
+    # -- the rules engine ------------------------------------------------------------
+
+    @server.tool(annotations=PROPOSE)
+    @call
+    def run_rules(bank_account: Optional[str] = None) -> dict:
+        """Run the rules engine over unreconciled bank lines: it files a scored proposal for each line your bank
+        rules, transfers, matches or payee history decide, and returns the lines it left, with why. Run this first."""
+        return tools.post("run_rules", "agent_tools.engine.run", bank_account=bank_account)
+
     # -- read --------------------------------------------------------------------
 
     @server.tool(annotations=READ)
@@ -106,9 +123,10 @@ def build(tools: Tools) -> MCPServer:
 
     @server.tool(annotations=READ)
     @call
-    def similar_history(description: str) -> dict:
-        """How past transactions from the payee in this bank description were posted: accounts, counts, typical amounts, examples."""
-        return tools.get("similar_history", "agent_tools.tools.similar_history", description=description)
+    def similar_history(description: str, deposit: bool = False) -> dict:
+        """How the payee in this bank description has been posted before: accounts, uses, share, typical amounts.
+        Set deposit for money in."""
+        return tools.get("similar_history", "agent_tools.tools.similar_history", description=description, deposit=int(deposit))
 
     @server.tool(annotations=READ)
     @call
@@ -145,43 +163,47 @@ def build(tools: Tools) -> MCPServer:
 
     @server.tool(annotations=PROPOSE)
     @call
-    def propose_categorization(bank_transaction: str, rationale: str, confidence: float, account: Optional[str] = None,
+    def propose_categorization(bank_transaction: str, rationale: str, account: Optional[str] = None,
                                splits: Optional[list[dict]] = None, party_type: Optional[str] = None,
-                               party: Optional[str] = None, summary: Optional[str] = None) -> dict:
+                               party: Optional[str] = None, summary: Optional[str] = None,
+                               confidence: Optional[float] = None, flags: Optional[list[str]] = None) -> dict:
         """Propose posting a bank transaction to an account (or `splits` of {account, amount}), creating a bank entry
-        and reconciling it on approval. confidence is 0-100. Returns the server's preview of exactly what will post."""
+        and reconciling it on approval. Returns the server's preview, score and tier. confidence (0-100) is your own
+        estimate, kept for reference; flags lower the tier."""
         payload = {"bank_transaction": bank_transaction, "account": account, "splits": splits,
                    "party_type": party_type, "party": party}
         target = account or ", ".join(s["account"] for s in splits or [])
         return tools.propose("propose_categorization", "Categorize Bank Transaction",
                              summary or f"{bank_transaction} to {target}", {k: v for k, v in payload.items() if v},
-                             rationale, confidence)
+                             rationale, confidence, flags)
 
     @server.tool(annotations=PROPOSE)
     @call
-    def propose_match(bank_transaction: str, vouchers: list[dict], rationale: str, confidence: float,
-                      summary: Optional[str] = None) -> dict:
+    def propose_match(bank_transaction: str, vouchers: list[dict], rationale: str, confidence: Optional[float] = None,
+                      flags: Optional[list[str]] = None, summary: Optional[str] = None) -> dict:
         """Propose reconciling a bank transaction against existing vouchers: [{payment_doctype, payment_name, amount}]."""
         names = ", ".join(v.get("payment_name", "") for v in vouchers)
         return tools.propose("propose_match", "Match Bank Transaction", summary or f"{bank_transaction} matches {names}",
-                             {"bank_transaction": bank_transaction, "vouchers": vouchers}, rationale, confidence)
+                             {"bank_transaction": bank_transaction, "vouchers": vouchers}, rationale, confidence, flags)
 
     @server.tool(annotations=PROPOSE)
     @call
-    def propose_transfer(bank_transaction: str, other_account: str, rationale: str, confidence: float,
-                         mirror_transaction: Optional[str] = None, summary: Optional[str] = None) -> dict:
+    def propose_transfer(bank_transaction: str, other_account: str, rationale: str, confidence: Optional[float] = None,
+                         mirror_transaction: Optional[str] = None, flags: Optional[list[str]] = None,
+                         summary: Optional[str] = None) -> dict:
         """Propose a transfer between the company's own accounts. other_account is the ledger account on the other side;
         mirror_transaction is the matching bank transaction in that account, if imported."""
         payload = {"bank_transaction": bank_transaction, "other_account": other_account}
         if mirror_transaction:
             payload["mirror_transaction"] = mirror_transaction
         return tools.propose("propose_transfer", "Internal Transfer", summary or f"{bank_transaction} transfer with {other_account}",
-                             payload, rationale, confidence)
+                             payload, rationale, confidence, flags)
 
     @server.tool(annotations=PROPOSE)
     @call
-    def propose_journal_entry(company: str, posting_date: str, accounts: list[dict], rationale: str, confidence: float,
-                              user_remark: Optional[str] = None, summary: Optional[str] = None) -> dict:
+    def propose_journal_entry(company: str, posting_date: str, accounts: list[dict], rationale: str,
+                              confidence: Optional[float] = None, user_remark: Optional[str] = None,
+                              summary: Optional[str] = None) -> dict:
         """Propose a balanced journal entry. accounts: [{account, debit or credit, party_type?, party?}]."""
         payload = {"company": company, "posting_date": posting_date, "accounts": accounts, "user_remark": user_remark}
         return tools.propose("propose_journal_entry", "Journal Entry", summary or user_remark or f"Journal entry {posting_date}",
@@ -190,7 +212,7 @@ def build(tools: Tools) -> MCPServer:
     @server.tool(annotations=PROPOSE)
     @call
     def propose_bank_rule(rule_name: str, company: str, description_contains: list[str], account: str, rationale: str,
-                          confidence: float, transaction_type: str = "Any", party_type: Optional[str] = None,
+                          confidence: Optional[float] = None, transaction_type: str = "Any", party_type: Optional[str] = None,
                           party: Optional[str] = None, summary: Optional[str] = None) -> dict:
         """Propose a Bank Transaction Rule so future transactions whose description contains these words are classified
         to `account`. transaction_type: Any, Withdrawal or Deposit."""
@@ -202,7 +224,7 @@ def build(tools: Tools) -> MCPServer:
 
     @server.tool(annotations=PROPOSE)
     @call
-    def propose_party(party_type: str, name: str, rationale: str, confidence: float, group: Optional[str] = None,
+    def propose_party(party_type: str, name: str, rationale: str, confidence: Optional[float] = None, group: Optional[str] = None,
                       email_id: Optional[str] = None) -> dict:
         """Propose a new Customer or Supplier."""
         if party_type not in ("Customer", "Supplier"):

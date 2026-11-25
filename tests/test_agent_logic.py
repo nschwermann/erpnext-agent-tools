@@ -77,8 +77,76 @@ def test_previews_say_what_will_post():
     ("CHINS GAS AND OIL #4471 SAN MATEO CA", ["CHINS", "GAS", "OIL", "SAN", "MATEO"]),
     ("POS DEBIT HICKS HARDWARE", ["HICKS", "HARDWARE"]),
     ("Chin's Gas and Oil", ["CHINS", "GAS", "OIL"]),
-    ("PG&E WEB ONLINE BILL PAY", []),
+    ("PG&E WEB ONLINE BILL PAY", ["PGE"]),
+    ("JOHNSON & JOHNSON", ["JOHNSON"]),
     ("CHECK 1052", []),
 ])
 def test_payee_tokens(description, expected):
     assert logic.tokens(description) == expected
+
+
+# -- payees and the evidence score ---------------------------------------------------
+
+def test_payee_keys_strip_the_qbo_prefix():
+    assert logic.payee_key("QBO Check 75 Hicks Hardware") == "HICKS HARDWARE"
+    assert logic.payee_key("Chin's Gas and Oil") == "CHINS GAS OIL"
+
+
+@pytest.mark.parametrize("description, strength", [
+    ("CHINS GAS AND OIL #2231 BELMONT CA", 1.0),   # every payee word present
+    ("CHINS GAS STATION", 0.67),                     # two of three
+    ("PGE GAS AND ELECTRIC AUTOPAY", 0.0),           # one shared word is not evidence
+])
+def test_payee_strength(description, strength):
+    assert logic.payee_strength("CHINS GAS OIL", logic.tokens(description)) == strength
+
+
+def test_same_evidence_same_score():
+    args = (30, 31, 1.0, -61.80, [40.0, 86.5, 120.0], 24)
+    assert logic.score_categorization(*args) == logic.score_categorization(*args) == (94, ["30 of 31 past uses"])
+
+
+@pytest.mark.parametrize("args, score, reason", [
+    ((4, 7, 1.0, 89.2, [50.0, 100.0], 10), 56, "4 of 7 past uses"),
+    ((1, 1, 1.0, 20.0, [20.0], 10), 60, "used once before"),
+    ((3, 3, 1.0, 27.4, [11.0, 14.0, 16.5], 10), 68, "amount outside the usual range"),
+    ((9, 9, 0.67, 20.0, [20.0], 10), 77, "payee only partly matches"),
+    ((0, 0, 0.0, 10.0, [], None), 0, "no history for this payee"),
+])
+def test_categorization_score(args, score, reason):
+    got, reasons = logic.score_categorization(*args)
+    assert got == score and reason in reasons
+
+
+def test_a_different_check_number_holds_a_match():
+    score, reasons = logic.score_match("1052", "11", True, 1, 2)
+    assert score == 35 and logic.tier(score) == "Hold"
+    assert logic.score_match("1052", "1052", False, 1, 2)[0] == 97
+    assert logic.score_match("", "", False, 2, 2)[0] == 30  # two vouchers for the amount, nothing else
+
+
+def test_flags_only_lower_the_tier():
+    assert logic.tier(94, [], 31) == "Bulk"
+    assert logic.tier(94, ["amount_unusual"], 31) == "Review"
+    assert logic.tier(94, ["possible_duplicate"], 31) == "Hold"
+    assert logic.tier(94, [], 4) == "Review"  # too little history for Bulk
+    assert logic.tier(40, ["amount_unusual"]) == "Hold"
+
+
+@pytest.mark.parametrize("description, kind, named", [
+    ("MASTERCARD ONLINE PMT", "card payment", ["Mastercard - MC"]),
+    ("AMEX EPAYMENT ACH PMT", "card payment", []),                    # no Amex account: a person decides
+    ("ONLINE TRANSFER TO SAVINGS XXXX4410", "transfer", ["Savings - MC"]),
+    ("PAYMENT THANK YOU", "card payment", []),
+    ("CHINS GAS AND OIL", None, []),
+])
+def test_transfers_and_card_payments(description, kind, named):
+    own = {"Mastercard - MC": "Mastercard", "Visa - MC": "Visa", "Savings - MC": "Savings", "Checking - MC": "Checking"}
+    assert logic.looks_like_transfer(description) == kind
+    assert logic.named_accounts(description, own) == named
+
+
+def test_transfer_scores():
+    assert logic.score_transfer(1, False)[0] == 97
+    assert logic.score_transfer(0, True)[0] == 80
+    assert logic.score_transfer(2, True)[0] == 60

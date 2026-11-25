@@ -51,10 +51,38 @@ def agent_reads():
 			add_permission(doctype, "Agent")  # read-only by default
 
 
+# What a reviewer scans first: when, what, how much, and what the agent decided.
+PROPOSAL_COLUMNS = [
+	{"fieldname": "transaction_date", "label": "Date", "width": 105},
+	{"fieldname": "amount", "label": "Amount", "width": 110},
+	{"fieldname": "decision", "label": "Decision", "width": 300},
+	{"fieldname": "confidence", "label": "Confidence"},
+	{"fieldname": "status_field", "label": "Status"},
+	{"fieldname": "name", "label": "Review", "width": 170},
+]
+
+
+def list_columns():
+	"""Set the proposal list's columns, unless someone has already chosen columns that include the decision."""
+	import json
+
+	if frappe.db.exists("List View Settings", "Agent Proposal"):
+		settings = frappe.get_doc("List View Settings", "Agent Proposal")
+		if '"Review"' in (settings.fields or ""):
+			return
+	else:
+		settings = frappe.new_doc("List View Settings")
+		settings.name = "Agent Proposal"
+	settings.fields = json.dumps(PROPOSAL_COLUMNS)
+	settings.disable_comment_count = 1
+	settings.save(ignore_permissions=True)
+
+
 def setup():
 	create_custom_fields(custom_fields(), update=True)
 	roles()
 	agent_reads()
+	list_columns()
 	frappe.db.commit()
 
 

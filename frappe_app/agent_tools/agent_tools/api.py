@@ -19,17 +19,25 @@ def names_from(names) -> list[str]:
 
 @frappe.whitelist(methods=["POST"])
 def propose(proposal_type: str, summary: str, payload, rationale: str | None = None,
-			confidence: float | None = None) -> dict:
-	"""Create an Agent Proposal. Needs create permission on Agent Proposal (the Agent role)."""
+			confidence: float | None = None, warning_flags: list | None = None) -> dict:
+	"""Create an Agent Proposal. Needs create permission on Agent Proposal (the Agent role).
+
+	The server scores it; `confidence` is kept as the agent's own estimate, for reference.
+	`warning_flags` (e.g. possible_duplicate) can only lower its tier. (Frappe reserves `flags`.)
+	"""
+	payload = json.loads(payload) if isinstance(payload, str) else dict(payload)
+	if warning_flags:
+		payload["flags"] = json.loads(warning_flags) if isinstance(warning_flags, str) else list(warning_flags)
 	doc = frappe.get_doc({
 		"doctype": "Agent Proposal",
 		"proposal_type": proposal_type,
 		"summary": summary,
-		"payload": payload if isinstance(payload, str) else json.dumps(payload),
+		"payload": json.dumps(payload),
 		"rationale": rationale,
-		"confidence": confidence,
+		"agent_confidence": confidence,
 	}).insert()
-	return {"name": doc.name, "status": doc.status, "preview": doc.preview, "bank_transaction": doc.bank_transaction}
+	return {"name": doc.name, "status": doc.status, "preview": doc.preview, "bank_transaction": doc.bank_transaction,
+			"confidence": doc.confidence, "tier": doc.tier, "evidence": json.loads(doc.evidence or "{}")}
 
 
 def require_approver():
