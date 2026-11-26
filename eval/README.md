@@ -16,7 +16,7 @@ There are two versions. **v2 supersedes v1**, and v1 is kept unchanged so its nu
 | Report | [`results/report.md`](results/report.md) | [`v2/report.md`](v2/report.md) |
 | Cases | `cases/`: 229 cases, about 50 scored per judgment | `v2/cases/`: 1,196 cases, 207 to 361 scored per judgment |
 | Method | Thresholds chosen on the reported data; no intervals | Fixed in [`v2/PREREGISTRATION.md`](v2/PREREGISTRATION.md) before the run (later changes in [`v2/AMENDMENTS.md`](v2/AMENDMENTS.md)): a dev/test split, Wilson and bootstrap intervals, paired significance tests |
-| Labels | Set by construction by the case author, a Claude subagent; not reviewed by a person | The same, pending human adjudication in [`v2/label_review.md`](v2/label_review.md) |
+| Labels | Set by construction by the case author, a Claude subagent; not reviewed by a person | The same, with the flagged cases and a random audit sample adjudicated in [`v2/label_review.md`](v2/label_review.md) by a Claude agent, not a person |
 
 ## Files
 
@@ -44,7 +44,7 @@ Read this before trusting a v2 number.
 
 No real company's books are used.
 
-**Labels by construction.** The case author (a Claude subagent) set each label when it wrote the case, by the rules below. They are pending human adjudication: `v2/label_review.md` lists the cases most worth checking, plus a random audit sample.
+**Labels by construction.** The case author (a Claude subagent) set each label when it wrote the case, by the rules below. `v2/label_review.md` lists the cases most worth checking, plus a random audit sample, each decided by a Claude agent on one stated rule (the true label of a synthetic case is only what its author intended, so a person's review would add little). The real check is labels from real books.
 
 - **same_payee and voucher_match.** Each party has hand-written variants that *are* that party, the way a bank prints it: `HICKS HDWE #2`, `PGANDE`, `PAYPAL *COMPUTERSBYJ`. It also has look-alikes that are a *different* business: `HICKS PLUMBING & HEATING`, `ACE HARDWARE SAN MATEO`. A seeded wrapper adds what banks and processors add: `SQ *`, `TST*`, `IN *`, `PAYPAL *`, `POS DEBIT`, `CHECKCARD ####`, Wells Fargo's `PURCHASE AUTHORIZED ON`, BofA's `DES: ID: INDN:` ACH detail, store numbers and cities. A wrapper never names a different business, so it never changes the label. voucher_match pairs each line with a voucher in the forms the migrator writes (`QBO Cash 132 Chin's Gas and Oil`, `QBO Check`, `QBO SalesReceipt`, `QBO Deposit`, `QBO CreditCard 139: Monthly Payment`, and ERPNext's `Paid to ... / Transaction reference no`). Every voucher is in the line's own direction, because ERPNext never offers the other.
 - **is_transfer.** Each description says what is on the other side: savings, a card issuer, a card network, PayPal, Schwab, a loan, a vendor. Each case carries one of three companies' complete account lists:

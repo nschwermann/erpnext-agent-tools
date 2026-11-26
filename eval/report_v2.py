@@ -22,6 +22,9 @@ import run
 HERE = Path(__file__).parent
 V2 = HERE / "v2"
 OUT, REVIEW, RECONCILE = V2 / "report.md", V2 / "label_review.md", V2 / "reconcile.json"
+# Who made the decisions in label_review.md. Nathan chose not to adjudicate the synthetic labels himself (the true label of
+# a made-up case is only what its author intended) and had the reviewing agent decide them, on one stated rule.
+ADJUDICATOR = ("an AI agent (Claude Opus 5.5, the same family as the case author), on one rule: a business name that shares distinctive words in the same trade is debatable, two different personal names are not a match, and anything names alone can't settle is debatable; Nathan approved applying its calls rather than reviewing each case")
 ORDER, NAMES, BAR = R.ORDER, R.NAMES, R.BAR
 B, SEED = 10_000, 20261125
 PAIRS = [("jev", "haiku"), ("jev", "sonnet"), ("jev", "opus"), ("haiku", "sonnet"), ("haiku", "opus"), ("sonnet", "opus")]
@@ -353,7 +356,7 @@ def adj_text(adj):
     if ad:
         lo_hi = wilson(ak / ad, ad)
         parts.append(f"on the random audit sample, {ak} of {ad} agreed ({pct_ci(ak / ad, lo_hi)}), the unbiased estimate of "
-                     f"label accuracy")
+                     f"label accuracy, though not an independent one: the adjudicator is the same model family as the case author")
     return "Adjudication so far: " + "; ".join(parts) + f". Undecided: {fn - fd} flagged, {an - ad} audit."
 
 
@@ -414,7 +417,7 @@ JUDGMENT_NAMES = {"same_payee": "same_payee", "account_for_new_payee": "The acco
 
 
 def adjudicated(j, cases_j, decisions):
-    """The case author's labels with Nathan's decisions applied: `keep` keeps the label, `change: <label>` replaces it,
+    """The case author's labels with the adjudicator's decisions applied: `keep` keeps the label, `change: <label>` replaces it,
     `debatable` takes the case out of scoring. Returns (cases, number of labels changed, number made debatable)."""
     out, changed, dropped = {}, 0, 0
     for cid, c in cases_j.items():
@@ -450,7 +453,7 @@ def summary(j, m):
 
 
 def build_verdict(cases, by, test, review, decisions, DIFF, boots):
-    """The plan in one line per decision, generated from the test numbers and recomputed from Nathan's decisions."""
+    """The plan in one line per decision, generated from the test numbers and recomputed from the decisions in label_review.md."""
     L, w = [], None
     w = L.append
     year = R.YEAR_LINES * R.MODEL_SHARE
@@ -478,9 +481,9 @@ def build_verdict(cases, by, test, review, decisions, DIFF, boots):
         pick[j] = min(ok, key=lambda m: cost[j][m]) if ok else None
 
     w("## Verdict\n")
-    basis = (f"labels as the case author set them, with {sum(1 for _ in decisions)} of Nathan's decisions applied "
-             f"({n_changed} changed, {n_dropped} made debatable)" if decisions else "labels as the case author set them; "
-             "Nathan's review is still pending")
+    basis = (f"labels as the case author set them, with {sum(1 for _ in decisions)} decisions applied "
+             f"({n_changed} changed, {n_dropped} made debatable) by {ADJUDICATOR}" if decisions else "labels as the case author set them; "
+             "adjudication is still pending")
     w(f"For someone who reads only this section. Test set, 95% intervals in brackets; {basis}. The volume is "
       f"{R.YEAR_LINES:,} bank lines a year with {R.MODEL_SHARE:.0%} needing a model, so {year:.0f} calls per judgment.\n")
     w("**What the plan uses:**\n")
@@ -546,14 +549,14 @@ def build_verdict(cases, by, test, review, decisions, DIFF, boots):
         flipped = {k: ({**v, "label": not v["label"]} if k in open_flags else v) for k, v in adj[vm][0].items()}
         fm = test_metrics(vm, by[vm]["sonnet"], flipped)
         res = "meets the bar" if R.meets(vm, fm) else "still misses the bar"
-        w(f"- **voucher_match** depends on Nathan's label review: if the {len(open_flags)} flagged test labels still undecided "
+        w(f"- **voucher_match** depends on the label review: if the {len(open_flags)} flagged test labels still undecided "
           f"are reversed, Sonnet reaches {R.pct(fm['accuracy'])} / {R.pct(fm['precision'])} and {res}.")
     elif A[vm].get("sonnet"):
         w(f"- **voucher_match**: every flagged test label has been decided; the line above already uses the adjudicated labels.")
     undecided = sum(1 for v in review.values() for c, _, _ in v if c["id"] not in decisions)
     if undecided:
         w(f"- **All labels** were set by the case author, an AI agent; {undecided} flagged cases and the 40-case audit sample "
-          f"await Nathan's review in `label_review.md`. This section recomputes from his decisions.")
+          f"await a decision in `label_review.md`. This section recomputes from the decisions.")
     w("- **The agent loop's own cost** (the agent that works the queue, not these judgments) is measured separately, in "
       "`bench/`.")
     w("")
@@ -589,8 +592,9 @@ def main():
     decisions = read_decisions()
     audit = audit_sample(cases, review)
     n_review = write_label_review(cases, review, audit, decisions)
-    global ADJ_SUMMARY
+    global ADJ_SUMMARY, DECIDED
     ADJ_SUMMARY = adj_text(adjudication(decisions, review, audit))
+    DECIDED = bool(decisions)
 
     def sig_better(j, m):
         """Models significantly more accurate than m on test."""
@@ -677,9 +681,10 @@ def main():
       "model that meets the bar but doesn't clear it with confidence could be below the bar in truth.\n")
     w(f"**Labels.** The case author, an AI agent (a Claude subagent running Opus 5.5, the same family as three of the four "
       f"models scored), set each label by construction when it wrote the case, before any model run. No person has reviewed "
-      f"them; they are pending human adjudication in [`label_review.md`](label_review.md), which lists the {n_review} cases where "
-      f"3 or more of the 4 models agree against the label, plus a random audit sample. Until Nathan adjudicates, every score "
-      f"below uses the labels as the case author set them. {ADJ_SUMMARY}\n")
+      f"them case by case. [`label_review.md`](label_review.md) lists the {n_review} cases where 3 or more of the 4 models "
+      f"agree against the label, plus a random audit sample, with a decision on each "
+      + (f"by {ADJUDICATOR}. The tables below score the labels as the case author set them; the Verdict applies the decisions. " if DECIDED else
+         "pending. Until then every score below uses the labels as the case author set them. ") + f"{ADJ_SUMMARY}\n")
     w("**Costs.** Costs are the token counts each API reported, multiplied by the published list price. See Prices for the "
       "reconciliation.\n")
 
@@ -912,8 +917,8 @@ def main():
     sp = Counter(c["split"] for v in review.values() for c, _, _ in v)
     w(f"**{n_review} cases** have at least 3 of the 4 models agreeing against the label ({sp['test']} test, {sp['dev']} dev, "
       f"{sp['debatable']} debatable): " + ", ".join(f"{j} {len(v)}" for j, v in review.items()) + ". They are listed with each model's answer in "
-      "[`label_review.md`](label_review.md), for Nathan to keep, change or mark debatable. The scores above use the labels as "
-      "built; no label was changed because models disagreed. The file also holds a random audit sample of "
+      "[`label_review.md`](label_review.md), each kept, changed or marked debatable. No label was changed just because "
+      "models disagreed. The file also holds a random audit sample of "
       f"{AUDIT_PER_JUDGMENT} test cases per judgment, drawn without regard to the models' answers, for an unbiased estimate "
       "of label accuracy.\n")
     w(ADJ_SUMMARY + "\n")
