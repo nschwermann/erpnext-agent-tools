@@ -77,6 +77,22 @@ bench/site.sh && python3 bench/generate.py && bench/site.sh seed   # once: the s
 bench/run_all.sh                                                    # every trial; needs ANTHROPIC_API_KEY
 ```
 
+## Compared with Frappe's built-in Flow
+
+Frappe v16.60 added [Flow](https://docs.frappe.io/framework/flow/introduction), an AI assistant in Desk (in beta). It's documented under the Frappe Framework, not ERPNext. You connect a model provider, chat with an agent, and the agent reads and writes records with the permissions of the person chatting, asking them to confirm each write. Custom agents can run on a schedule or when a document changes. It's a good general assistant. The bookkeeping agent here makes different choices:
+
+| | Frappe Flow | erpnext-agent-tools |
+|---|---|---|
+| Who the agent is | The person chatting, with all their permissions | Its own user, read-only; a direct write gets a 403 |
+| How a write gets approved | The same person clicks confirm in the chat | A Proposal that can't be changed once filed, approved in Desk by someone with the Agent Approver role |
+| Audit | Run and session history | An append-only Action Log of every call, including the denied ones |
+| Routine bank lines | The model handles each one | The rules engine files most with no model, and the server scores each proposal from the evidence |
+| Where the LLM key lives | In ERPNext, on the server | With the agent's client; ERPNext holds none |
+
+**Why the last row matters.** AI keys are a prime target right now: in October 2026, a breach at a hosting platform exposed customers' environment variables, and the platform believes the attackers were after AI keys to run model-distillation attacks ([the platform's incident report](https://blog.railway.com/p/incident-report-october-security-incident)). Flow stores a provider key the way Frappe stores every password field: encrypted with Fernet in the `__Auth` table, and shown as asterisks in the UI and API. The encryption key sits in the same site's `site_config.json`, next to the database password, and `bench backup` saves a copy of that file with each backup. So the key is safe in a leaked database dump on its own. It isn't safe from anyone with access to the server's files or a full backup set: we stored a dummy key through Flow's provider doctype and decrypted it with the key from `site_config.json` alone. That's how most web apps hold secrets; the point is where the key sits.
+
+Here, the model runs in the MCP client, on each person's own machine, and `eat mcp` reaches ERPNext with the agent user's Frappe key, which can only read and file proposals. Someone who breaches the ERP server finds no LLM key to steal. The client can hold no static LLM key either: Claude Code signs in with OAuth, and on macOS it keeps the expiring, revocable token in the Keychain. On a machine behind a firewall with nothing exposed to the internet, there is no single store of keys to raid; an attacker has to compromise each person's machine. A subscription sign-in is also rate-limited, which makes it a poor source for distillation at scale. Signing in with OAuth rather than pasting a raw API key is a setup rule for each person, not something the server can enforce. (The agent's Frappe key moves to OAuth before production too, as "How the agent connects" above says.)
+
 ## Quick start
 
 Requires Docker, [uv](https://docs.astral.sh/uv/), a QuickBooks Online company (an Intuit developer sandbox works), and the 1Password CLI for its credentials.
