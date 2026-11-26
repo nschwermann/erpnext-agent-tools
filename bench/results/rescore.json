@@ -1,0 +1,722 @@
+{
+ "v1000/claude-haiku-5-5-limit": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 159,
+   "agent_correct": 155,
+   "agent_wrong": 4,
+   "agent_declined_when_should": 154,
+   "agent_should_decline": 158,
+   "agent_missed": 0
+  },
+  "prereg": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 159,
+   "agent_correct": 155,
+   "agent_wrong": 4,
+   "agent_declined_when_should": 154,
+   "agent_should_decline": 158,
+   "agent_missed": 0
+  },
+  "amended": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 159,
+   "agent_correct": 155,
+   "agent_wrong": 4,
+   "agent_declined_when_should": 134,
+   "agent_should_decline": 138,
+   "agent_missed": 0
+  }
+ },
+ "v1000/claude-haiku-5-5": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 55,
+   "agent_correct": 52,
+   "agent_wrong": 3,
+   "agent_declined_when_should": 155,
+   "agent_should_decline": 158,
+   "agent_missed": 78
+  },
+  "prereg": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 55,
+   "agent_correct": 52,
+   "agent_wrong": 3,
+   "agent_declined_when_should": 155,
+   "agent_should_decline": 158,
+   "agent_missed": 78
+  },
+  "amended": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 55,
+   "agent_correct": 52,
+   "agent_wrong": 3,
+   "agent_declined_when_should": 138,
+   "agent_should_decline": 138,
+   "agent_missed": 78
+  }
+ },
+ "v1000/claude-opus-5-5-limit": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 134,
+   "agent_correct": 120,
+   "agent_wrong": 14,
+   "agent_declined_when_should": 144,
+   "agent_should_decline": 158,
+   "agent_missed": 0
+  },
+  "prereg": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 134,
+   "agent_correct": 120,
+   "agent_wrong": 14,
+   "agent_declined_when_should": 144,
+   "agent_should_decline": 158,
+   "agent_missed": 0
+  },
+  "amended": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 134,
+   "agent_correct": 120,
+   "agent_wrong": 14,
+   "agent_declined_when_should": 138,
+   "agent_should_decline": 138,
+   "agent_missed": 0
+  }
+ },
+ "v1000/claude-opus-5-5": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 76,
+   "agent_correct": 65,
+   "agent_wrong": 11,
+   "agent_declined_when_should": 147,
+   "agent_should_decline": 158,
+   "agent_missed": 58
+  },
+  "prereg": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 76,
+   "agent_correct": 65,
+   "agent_wrong": 11,
+   "agent_declined_when_should": 147,
+   "agent_should_decline": 158,
+   "agent_missed": 58
+  },
+  "amended": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 76,
+   "agent_correct": 65,
+   "agent_wrong": 11,
+   "agent_declined_when_should": 138,
+   "agent_should_decline": 138,
+   "agent_missed": 58
+  }
+ },
+ "v1000/claude-sonnet-5-5-limit": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 121,
+   "agent_correct": 121,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 158,
+   "agent_should_decline": 158,
+   "agent_missed": 1
+  },
+  "prereg": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 121,
+   "agent_correct": 121,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 158,
+   "agent_should_decline": 158,
+   "agent_missed": 1
+  },
+  "amended": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 121,
+   "agent_correct": 121,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 138,
+   "agent_should_decline": 138,
+   "agent_missed": 1
+  }
+ },
+ "v1000/claude-sonnet-5-5": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 61,
+   "agent_correct": 61,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 158,
+   "agent_should_decline": 158,
+   "agent_missed": 58
+  },
+  "prereg": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 61,
+   "agent_correct": 61,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 158,
+   "agent_should_decline": 158,
+   "agent_missed": 58
+  },
+  "amended": {
+   "engine_proposals": 2525,
+   "engine_correct": 2283,
+   "engine_wrong": 262,
+   "agent_proposed_lines": 61,
+   "agent_correct": 61,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 138,
+   "agent_should_decline": 138,
+   "agent_missed": 58
+  }
+ },
+ "v1000/rules-only": {
+  "runs": 1,
+  "stored": {
+   "engine_proposals": 875,
+   "engine_correct": 785,
+   "engine_wrong": 95,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 53,
+   "agent_should_decline": 53,
+   "agent_missed": 39
+  },
+  "prereg": {
+   "engine_proposals": 875,
+   "engine_correct": 785,
+   "engine_wrong": 95,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 53,
+   "agent_should_decline": 53,
+   "agent_missed": 39
+  },
+  "amended": {
+   "engine_proposals": 875,
+   "engine_correct": 785,
+   "engine_wrong": 95,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 46,
+   "agent_should_decline": 46,
+   "agent_missed": 39
+  }
+ },
+ "v300/claude-haiku-5-5": {
+  "runs": 6,
+  "stored": {
+   "engine_proposals": 1508,
+   "engine_correct": 1374,
+   "engine_wrong": 158,
+   "agent_proposed_lines": 71,
+   "agent_correct": 71,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 102,
+   "agent_should_decline": 102,
+   "agent_missed": 0
+  },
+  "prereg": {
+   "engine_proposals": 1508,
+   "engine_correct": 1374,
+   "engine_wrong": 158,
+   "agent_proposed_lines": 71,
+   "agent_correct": 71,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 102,
+   "agent_should_decline": 102,
+   "agent_missed": 0
+  },
+  "amended": {
+   "engine_proposals": 1508,
+   "engine_correct": 1374,
+   "engine_wrong": 158,
+   "agent_proposed_lines": 71,
+   "agent_correct": 71,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 90,
+   "agent_should_decline": 90,
+   "agent_missed": 0
+  }
+ },
+ "v300/claude-opus-5-5-compact": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 42,
+   "agent_correct": 36,
+   "agent_wrong": 6,
+   "agent_declined_when_should": 45,
+   "agent_should_decline": 51,
+   "agent_missed": 0
+  },
+  "prereg": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 42,
+   "agent_correct": 36,
+   "agent_wrong": 6,
+   "agent_declined_when_should": 45,
+   "agent_should_decline": 51,
+   "agent_missed": 0
+  },
+  "amended": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 42,
+   "agent_correct": 36,
+   "agent_wrong": 6,
+   "agent_declined_when_should": 45,
+   "agent_should_decline": 45,
+   "agent_missed": 0
+  }
+ },
+ "v300/claude-opus-5-5-effort-low": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 31,
+   "agent_correct": 31,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 51,
+   "agent_should_decline": 51,
+   "agent_missed": 0
+  },
+  "prereg": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 31,
+   "agent_correct": 31,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 51,
+   "agent_should_decline": 51,
+   "agent_missed": 0
+  },
+  "amended": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 31,
+   "agent_correct": 31,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 45,
+   "agent_should_decline": 45,
+   "agent_missed": 0
+  }
+ },
+ "v300/claude-opus-5-5": {
+  "runs": 6,
+  "stored": {
+   "engine_proposals": 1508,
+   "engine_correct": 1374,
+   "engine_wrong": 158,
+   "agent_proposed_lines": 84,
+   "agent_correct": 72,
+   "agent_wrong": 12,
+   "agent_declined_when_should": 90,
+   "agent_should_decline": 102,
+   "agent_missed": 0
+  },
+  "prereg": {
+   "engine_proposals": 1508,
+   "engine_correct": 1374,
+   "engine_wrong": 158,
+   "agent_proposed_lines": 84,
+   "agent_correct": 72,
+   "agent_wrong": 12,
+   "agent_declined_when_should": 90,
+   "agent_should_decline": 102,
+   "agent_missed": 0
+  },
+  "amended": {
+   "engine_proposals": 1508,
+   "engine_correct": 1374,
+   "engine_wrong": 158,
+   "agent_proposed_lines": 84,
+   "agent_correct": 72,
+   "agent_wrong": 12,
+   "agent_declined_when_should": 90,
+   "agent_should_decline": 90,
+   "agent_missed": 0
+  }
+ },
+ "v300/claude-sonnet-5-5-after-c": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 760,
+   "engine_correct": 684,
+   "engine_wrong": 88,
+   "agent_proposed_lines": 54,
+   "agent_correct": 52,
+   "agent_wrong": 2,
+   "agent_declined_when_should": 43,
+   "agent_should_decline": 45,
+   "agent_missed": 0
+  },
+  "prereg": {
+   "engine_proposals": 760,
+   "engine_correct": 684,
+   "engine_wrong": 88,
+   "agent_proposed_lines": 54,
+   "agent_correct": 52,
+   "agent_wrong": 2,
+   "agent_declined_when_should": 43,
+   "agent_should_decline": 45,
+   "agent_missed": 0
+  },
+  "amended": {
+   "engine_proposals": 760,
+   "engine_correct": 690,
+   "engine_wrong": 82,
+   "agent_proposed_lines": 54,
+   "agent_correct": 52,
+   "agent_wrong": 2,
+   "agent_declined_when_should": 43,
+   "agent_should_decline": 45,
+   "agent_missed": 0
+  }
+ },
+ "v300/claude-sonnet-5-5-compact": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 37,
+   "agent_correct": 37,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 51,
+   "agent_should_decline": 51,
+   "agent_missed": 0
+  },
+  "prereg": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 37,
+   "agent_correct": 37,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 51,
+   "agent_should_decline": 51,
+   "agent_missed": 0
+  },
+  "amended": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 37,
+   "agent_correct": 37,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 45,
+   "agent_should_decline": 45,
+   "agent_missed": 0
+  }
+ },
+ "v300/claude-sonnet-5-5-review": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 36,
+   "agent_correct": 36,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 51,
+   "agent_should_decline": 51,
+   "agent_missed": 0
+  },
+  "prereg": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 36,
+   "agent_correct": 36,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 51,
+   "agent_should_decline": 51,
+   "agent_missed": 0
+  },
+  "amended": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 36,
+   "agent_correct": 36,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 45,
+   "agent_should_decline": 45,
+   "agent_missed": 0
+  }
+ },
+ "v300/claude-sonnet-5-5-v2": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 760,
+   "engine_correct": 690,
+   "engine_wrong": 82,
+   "agent_proposed_lines": 56,
+   "agent_correct": 53,
+   "agent_wrong": 3,
+   "agent_declined_when_should": 42,
+   "agent_should_decline": 45,
+   "agent_missed": 0
+  },
+  "prereg": {
+   "engine_proposals": 760,
+   "engine_correct": 684,
+   "engine_wrong": 88,
+   "agent_proposed_lines": 56,
+   "agent_correct": 53,
+   "agent_wrong": 3,
+   "agent_declined_when_should": 42,
+   "agent_should_decline": 45,
+   "agent_missed": 0
+  },
+  "amended": {
+   "engine_proposals": 760,
+   "engine_correct": 690,
+   "engine_wrong": 82,
+   "agent_proposed_lines": 56,
+   "agent_correct": 53,
+   "agent_wrong": 3,
+   "agent_declined_when_should": 42,
+   "agent_should_decline": 45,
+   "agent_missed": 0
+  }
+ },
+ "v300/claude-sonnet-5-5": {
+  "runs": 6,
+  "stored": {
+   "engine_proposals": 1508,
+   "engine_correct": 1374,
+   "engine_wrong": 158,
+   "agent_proposed_lines": 80,
+   "agent_correct": 79,
+   "agent_wrong": 1,
+   "agent_declined_when_should": 101,
+   "agent_should_decline": 102,
+   "agent_missed": 0
+  },
+  "prereg": {
+   "engine_proposals": 1508,
+   "engine_correct": 1374,
+   "engine_wrong": 158,
+   "agent_proposed_lines": 80,
+   "agent_correct": 79,
+   "agent_wrong": 1,
+   "agent_declined_when_should": 101,
+   "agent_should_decline": 102,
+   "agent_missed": 0
+  },
+  "amended": {
+   "engine_proposals": 1508,
+   "engine_correct": 1374,
+   "engine_wrong": 158,
+   "agent_proposed_lines": 80,
+   "agent_correct": 79,
+   "agent_wrong": 1,
+   "agent_declined_when_should": 89,
+   "agent_should_decline": 90,
+   "agent_missed": 0
+  }
+ },
+ "v300/rules-only-matchcheck": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 51,
+   "agent_should_decline": 51,
+   "agent_missed": 30
+  },
+  "prereg": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 51,
+   "agent_should_decline": 51,
+   "agent_missed": 30
+  },
+  "amended": {
+   "engine_proposals": 754,
+   "engine_correct": 687,
+   "engine_wrong": 79,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 45,
+   "agent_should_decline": 45,
+   "agent_missed": 30
+  }
+ },
+ "v300/rules-only-payment": {
+  "runs": 3,
+  "stored": {
+   "engine_proposals": 760,
+   "engine_correct": 684,
+   "engine_wrong": 88,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 45,
+   "agent_should_decline": 45,
+   "agent_missed": 30
+  },
+  "prereg": {
+   "engine_proposals": 760,
+   "engine_correct": 684,
+   "engine_wrong": 88,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 45,
+   "agent_should_decline": 45,
+   "agent_missed": 30
+  },
+  "amended": {
+   "engine_proposals": 760,
+   "engine_correct": 690,
+   "engine_wrong": 82,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 45,
+   "agent_should_decline": 45,
+   "agent_missed": 30
+  }
+ },
+ "v300/rules-only-repo": {
+  "runs": 1,
+  "stored": {
+   "engine_proposals": 255,
+   "engine_correct": 228,
+   "engine_wrong": 31,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 13,
+   "agent_should_decline": 13,
+   "agent_missed": 8
+  },
+  "prereg": {
+   "engine_proposals": 255,
+   "engine_correct": 226,
+   "engine_wrong": 33,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 13,
+   "agent_should_decline": 13,
+   "agent_missed": 8
+  },
+  "amended": {
+   "engine_proposals": 255,
+   "engine_correct": 228,
+   "engine_wrong": 31,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 13,
+   "agent_should_decline": 13,
+   "agent_missed": 8
+  }
+ },
+ "v300/rules-only": {
+  "runs": 1,
+  "stored": {
+   "engine_proposals": 253,
+   "engine_correct": 227,
+   "engine_wrong": 30,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 15,
+   "agent_should_decline": 15,
+   "agent_missed": 8
+  },
+  "prereg": {
+   "engine_proposals": 253,
+   "engine_correct": 227,
+   "engine_wrong": 30,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 15,
+   "agent_should_decline": 15,
+   "agent_missed": 8
+  },
+  "amended": {
+   "engine_proposals": 253,
+   "engine_correct": 227,
+   "engine_wrong": 30,
+   "agent_proposed_lines": 0,
+   "agent_correct": 0,
+   "agent_wrong": 0,
+   "agent_declined_when_should": 13,
+   "agent_should_decline": 13,
+   "agent_missed": 8
+  }
+ }
+}

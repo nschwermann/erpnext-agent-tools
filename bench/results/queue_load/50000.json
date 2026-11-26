@@ -1,0 +1,55 @@
+{
+ "lines": 50000,
+ "load_seconds": 140.5,
+ "rss_after_load_mb": 140.8,
+ "sweep_seconds": 208.9,
+ "sweep": {
+  "examined": 49979,
+  "passes": 2,
+  "batches": 250,
+  "filed": 35287,
+  "needs_person": 10033,
+  "skipped": 4659,
+  "seconds": 208.9
+ },
+ "rss_peak_mb": 144.4,
+ "health": {
+  "site": "loadtest.localhost",
+  "in_no_state": 0,
+  "ok": true,
+  "not_examined": 0,
+  "mislabeled": 0,
+  "oldest_in_no_state": null,
+  "oldest_age_seconds": 0,
+  "by_state": {
+   "Not Examined": 0,
+   "Proposed": 39967,
+   "Needs Person": 10033,
+   "Reconciled": 0
+  },
+  "sweep": "finished",
+  "checked_at": "2026-11-26 00:41:48.128395"
+ },
+ "health_seconds": 0.34,
+ "rerun": {
+  "examined": 0,
+  "passes": 1,
+  "batches": 0,
+  "seconds": 0.0
+ },
+ "rerun_seconds": 0.3,
+ "proposals": {
+  "Pending": 35287
+ },
+ "engine_proposals_per_line_max": 1,
+ "tiers": {
+  "Bulk": 28337,
+  "Hold": 31,
+  "Review": 6919
+ },
+ "db_rows": 50000,
+ "queue_container_peak_mib": 43.0,
+ "wall_seconds": 350.7,
+ "lines_per_second": 239.2,
+ "bulk": false
+}
