@@ -1,0 +1,102 @@
+{
+ "rows": [
+  {
+   "model": "haiku",
+   "judgment": "same_payee",
+   "n": 20,
+   "logged": 440.35,
+   "counted": 440.35,
+   "ratio": 1.0
+  },
+  {
+   "model": "haiku",
+   "judgment": "account_for_new_payee",
+   "n": 20,
+   "logged": 2024.35,
+   "counted": 2024.35,
+   "ratio": 1.0
+  },
+  {
+   "model": "haiku",
+   "judgment": "is_transfer",
+   "n": 20,
+   "logged": 610.55,
+   "counted": 610.55,
+   "ratio": 1.0
+  },
+  {
+   "model": "haiku",
+   "judgment": "voucher_match",
+   "n": 20,
+   "logged": 527.65,
+   "counted": 527.65,
+   "ratio": 1.0
+  },
+  {
+   "model": "sonnet",
+   "judgment": "same_payee",
+   "n": 20,
+   "logged": 436.15,
+   "counted": 436.15,
+   "ratio": 1.0
+  },
+  {
+   "model": "sonnet",
+   "judgment": "account_for_new_payee",
+   "n": 20,
+   "logged": 2021.45,
+   "counted": 2021.45,
+   "ratio": 1.0
+  },
+  {
+   "model": "sonnet",
+   "judgment": "is_transfer",
+   "n": 20,
+   "logged": 612,
+   "counted": 612,
+   "ratio": 1.0
+  },
+  {
+   "model": "sonnet",
+   "judgment": "voucher_match",
+   "n": 20,
+   "logged": 528.25,
+   "counted": 528.25,
+   "ratio": 1.0
+  },
+  {
+   "model": "opus",
+   "judgment": "same_payee",
+   "n": 20,
+   "logged": 440.1,
+   "counted": 440.1,
+   "ratio": 1.0
+  },
+  {
+   "model": "opus",
+   "judgment": "account_for_new_payee",
+   "n": 20,
+   "logged": 2025.35,
+   "counted": 2025.35,
+   "ratio": 1.0
+  },
+  {
+   "model": "opus",
+   "judgment": "is_transfer",
+   "n": 20,
+   "logged": 609.4,
+   "counted": 609.4,
+   "ratio": 1.0
+  },
+  {
+   "model": "opus",
+   "judgment": "voucher_match",
+   "n": 20,
+   "logged": 529.4,
+   "counted": 529.4,
+   "ratio": 1.0
+  }
+ ],
+ "overall_ratio": 1.0,
+ "note": "A ratio of 1 means the logged input counts, and so the input side of the cost, match what Anthropic counts for the same request. count_tokens is documented as an estimate, so a small gap would not by itself mean an error."
+}

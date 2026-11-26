@@ -1,0 +1,89 @@
+{
+ "seed": 20261125,
+ "dev_share": 0.3,
+ "judgments": {
+  "same_payee": {
+   "sha256": "d51fbb9c9fe7e1446bd131b543370f6eed3105210893b2058c9503a28e93d126",
+   "cases": 337,
+   "by_split": {
+    "test": 219,
+    "dev": 94,
+    "debatable": 24
+   },
+   "mix": {
+    "debatable / False / debatable": 10,
+    "debatable / True / debatable": 14,
+    "dev / False / easy": 1,
+    "dev / False / hard": 40,
+    "dev / True / easy": 28,
+    "dev / True / hard": 25,
+    "test / False / easy": 6,
+    "test / False / hard": 92,
+    "test / True / easy": 64,
+    "test / True / hard": 57
+   }
+  },
+  "voucher_match": {
+   "sha256": "bc67c3015b0fb0800bb2534fbd043df7de58f3e5ce3a3b79508d5181af81cfc6",
+   "cases": 376,
+   "by_split": {
+    "test": 253,
+    "dev": 108,
+    "debatable": 15
+   },
+   "mix": {
+    "debatable / False / debatable": 9,
+    "debatable / True / debatable": 6,
+    "dev / False / easy": 16,
+    "dev / False / hard": 42,
+    "dev / True / easy": 32,
+    "dev / True / hard": 18,
+    "test / False / easy": 32,
+    "test / False / hard": 101,
+    "test / True / easy": 65,
+    "test / True / hard": 55
+   }
+  },
+  "is_transfer": {
+   "sha256": "d9993f6077a30f6b67fbddb2d484e002218025e1bb900662643e0b4ef2649306",
+   "cases": 241,
+   "by_split": {
+    "test": 162,
+    "dev": 70,
+    "debatable": 9
+   },
+   "mix": {
+    "debatable / False / debatable": 3,
+    "debatable / True / debatable": 6,
+    "dev / False / easy": 9,
+    "dev / False / hard": 37,
+    "dev / True / easy": 17,
+    "dev / True / hard": 7,
+    "test / False / easy": 32,
+    "test / False / hard": 76,
+    "test / True / easy": 36,
+    "test / True / hard": 18
+   }
+  },
+  "account_for_new_payee": {
+   "sha256": "bc6abe163e82f861b7d8d0dd5dbf0a195e6498a21803481ebc4f873a4afe538d",
+   "cases": 242,
+   "by_split": {
+    "test": 145,
+    "dev": 62,
+    "debatable": 35
+   },
+   "mix": {
+    "debatable / account / debatable": 35,
+    "dev / NONE / easy": 4,
+    "dev / NONE / hard": 4,
+    "dev / account / easy": 39,
+    "dev / account / hard": 15,
+    "test / NONE / easy": 9,
+    "test / NONE / hard": 13,
+    "test / account / easy": 81,
+    "test / account / hard": 42
+   }
+  }
+ }
+}

@@ -1,6 +1,7 @@
 """Score eval/results/raw/*.jsonl against the labels and write eval/results/report.md.
 
-    python eval/report.py
+    python eval/report.py                  # v1: eval/results/report.md
+    python eval/report.py --version v2     # v2: eval/v2/report.md (report_v2.py, which reuses the scoring here)
 """
 import json
 import statistics
@@ -213,6 +214,51 @@ def main():
     if errors:
         w("Calls that errored and were retried: " + ", ".join(f"{NAMES[m]} {n}" for m, n in errors.items()) + ".\n")
 
+    w("## How to read this report\n")
+    w("**What it's for.** The rules engine calls no model. It decides a bank line from bank rules, transfers it can "
+      "pair, exact voucher matches and the payee's own history, and the server scores each decision. This eval covers "
+      "the four questions code can't settle alone. It picks which model, if any, to call for them:\n")
+    w("| Judgment | The question | When code can't settle it |\n|---|---|---|")
+    w("| same_payee | Is this bank line from the payee in the history row? (EDD vs EDDIE BAUER) | The payee index "
+      "matched only some of the words. A wrong yes merges two payees' histories, so this is a veto. |")
+    w("| account_for_new_payee | Which account does this line belong to? | The payee has no bank rule and no history. "
+      "Payees with history are scored from their history, not by a model, and aren't tested here. |")
+    w("| is_transfer | Is this a transfer between the company's own accounts, or a card payment? | The other side "
+      "isn't imported, so there's no mirror line to pair. The wording is ambiguous (CAPITAL ONE CRCARDPMT vs "
+      "CAPITAL ONE AUTO LOAN PMT). |")
+    w("| voucher_match | Code found a voucher with the same amount and date. Is it the same transaction? | Look-alike "
+      "names (Hall of Fame vs Hall Properties). |")
+    w("")
+    w("**The headline columns:**\n")
+    w("- **Accuracy:** the share of answers that were right, over every scored case and all 3 runs.")
+    w("- **P / R:** precision and recall on \"yes\".")
+    w("  - **Precision** is how often a \"yes\" was right. A wrong yes proposes a wrong action: merged payees, a "
+      "wrong match, a false transfer.")
+    w("  - **Recall** is how many of the real yeses were found. A missed yes only sends the line to a person. The bar "
+      "is on precision, not recall, for this reason.")
+    w("- **Brier:** the mean of (stated probability - outcome)^2, where the outcome is 1 for yes and 0 for no. 0 is "
+      "perfect, and 0.25 is what you'd get by always saying 50%. Lower is better. It measures whether the "
+      "probabilities can be trusted for thresholds.")
+    w("- **Cons. (consistency):** the share of cases where all 3 runs gave the same answer.")
+    w("- **$ / 1k:** the cost of 1,000 calls at list price (see Prices).")
+    w("- **p50 / p95 latency:** the median and 95th-percentile time per call.")
+    w("")
+    w(f"**The bar.** It was set before the full run, and it's a project choice, not an industry standard. A row "
+      f"meets it only if every test passes, so missing any one fails the row:\n")
+    w(f"- **Yes/no judgments:** accuracy of at least {pct(BAR['yes_no_accuracy'])}, precision of at least "
+      f"{pct(BAR['yes_no_precision'])}, and consistency of at least {pct(BAR['consistency'])}.")
+    w(f"- **The account choice:** top-1 accuracy of at least {pct(BAR['choice_accuracy'])}, and consistency of at "
+      f"least {pct(BAR['consistency'])}.")
+    w("- **High numbers can still fail.** A 98% consistency fails if accuracy is short. A 96% accuracy fails if "
+      "precision is below 95%.")
+    w("")
+    w("**Sample size.** There are about 50 scored cases per judgment, so one case moves a number by about 2 points. "
+      "Treat gaps under 4 points as noise. The labels were set by the case author (an AI agent) and haven't been reviewed by a person yet; the arguable ones are scored "
+      "separately under Debatable cases.\n")
+    w("**Costs.** Costs are the token counts each API reported, multiplied by the published list price. They weren't "
+      "reconciled with either provider's billing. At the volumes here, every option costs a few dollars a year at "
+      "most, so price doesn't decide the choice.\n")
+
     w("## How each model was asked\n")
     w("- **Jev** (`jev-1.14.0`, TypeSafe System One API through `typesafe-sdk`): yes/no judgments as a **Noul** (P(yes)); "
       "the account as a **Choice** over the options, asked forward and reversed in one request and averaged per option; "
@@ -414,4 +460,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if sys.argv[1:] == ["--version", "v2"]:
+        import report_v2
+        report_v2.main()
+    else:
+        main()

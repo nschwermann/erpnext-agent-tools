@@ -1,6 +1,6 @@
 """Write the labeled synthetic case set to eval/cases/*.jsonl.
 
-Every label here was set by hand, by construction, before any model saw the case. The vendors,
+Every label here was set by construction by the case author (an AI agent), before any model saw the case. The vendors,
 customers, voucher remark formats and chart come from the Intuit QBO sandbox company as migrated
 into the local ERPNext demo site (read with GET only; the chart is snapshotted in cases/chart.json).
 The bank descriptions are invented variants of the kinds banks actually print. No real company data.
@@ -8,10 +8,15 @@ The bank descriptions are invented variants of the kinds banks actually print. N
 A case marked `debatable` has a defensible answer either way. It keeps a `label` (my lean) so it can
 be reported, but it is scored separately from the main set.
 
-    python eval/build_cases.py
+    python eval/build_cases.py                  # v1: eval/cases/
+    python eval/build_cases.py --version v2     # v2: eval/v2/cases/ (the case spec is in cases_v2.py)
 """
+import argparse
+import hashlib
 import json
+import random
 import re
+from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -320,8 +325,8 @@ ACCOUNT = [
 ]
 
 
-def write(name, rows):
-    path = CASES / f"{name}.jsonl"
+def write(name, rows, cases_dir=None):
+    path = (cases_dir or CASES) / f"{name}.jsonl"
     with path.open("w") as f:
         for r in rows:
             f.write(json.dumps(r) + "\n")
@@ -361,5 +366,158 @@ def main():
     print(f"eval/cases/account_options.json: {len(opts)} options")
 
 
+# --- v2 --------------------------------------------------------------------------------------------------
+V2_CASES = HERE / "v2" / "cases"
+DEV_SHARE = 0.30
+
+
+def voucher(spec):
+    if spec[0] == "pe":
+        _, kind, party, ref = spec
+        return pe(kind, party, ref)
+    _, remark, accounts = spec
+    return je(remark, accounts)
+
+
+def party_voucher(name, kind, key):
+    """A voucher for `name` in one of the forms the books hold, chosen by a seeded hash of the case key."""
+    import cases_v2 as c
+    r = random.Random(f"{c.SEED}:voucher:{key}")
+    n = r.randint(101, 1499)
+    if kind in c.INBOUND:
+        return r.choice([pe("Receive", name, str(n)), je(f"QBO SalesReceipt {n} {name}", ["Checking", "Services"]),
+                         je(f"QBO Deposit {n}: {name}", ["Checking", "Undeposited Funds"])])
+    account = c.VOUCHER_OVERRIDES.get(name, c.EXPENSE_FOR[kind])
+    return r.choice([pe("Pay", name, str(n)), je(f"QBO Check {n} {name}", ["Checking", account]),
+                     je(f"QBO Cash {n} {name}", ["Checking", account])])
+
+
+def assign_split(rows, group_of, seed):
+    """Dev about 30%, test the rest, by whole groups so near-duplicates never straddle the line. Debatable cases
+    are their own set. Fixed by the seed, before any model runs."""
+    scored = [r for r in rows if not r["debatable"]]
+    groups = sorted({group_of(r) for r in scored})
+    random.Random(seed).shuffle(groups)
+    size = Counter(group_of(r) for r in scored)
+    target, dev, dev_groups = round(DEV_SHARE * len(scored)), 0, set()
+    for g in groups:
+        if dev + size[g] <= target:
+            dev_groups.add(g)
+            dev += size[g]
+    for r in rows:
+        r["group"] = group_of(r)
+        r["split"] = "debatable" if r["debatable"] else ("dev" if r["group"] in dev_groups else "test")
+
+
+def build_v2():
+    import cases_v2 as c
+    opts = chart_options()
+    out = {}
+
+    # same_payee: every yes-variant and look-alike of every party, then the debatable pairs.
+    rows = []
+    for name, kind, source, pos, neg in c.PARTIES:
+        inbound = kind in c.INBOUND
+        for body, diff, note in pos:
+            d = c.wrap(body, kind, f"sp:{name}:{body}")
+            rows.append({"state": {"bank_line": line(d, "in" if inbound else "out"), "past_payee": {"name": name}},
+                         "label": True, "debatable": False, "difficulty": diff, "note": note, "party": name, "source": source})
+        for body, k, diff, note in neg:
+            d = c.wrap(body, k, f"sp:{name}:{body}")
+            rows.append({"state": {"bank_line": line(d, "in" if k in c.INBOUND else "out"), "past_payee": {"name": name}},
+                         "label": False, "debatable": False, "difficulty": diff, "note": note, "party": name, "source": source})
+    for name, d, direction, lean, note in c.SAME_PAYEE_DEBATABLE:
+        rows.append({"state": {"bank_line": line(d, direction), "past_payee": {"name": name}}, "label": lean, "debatable": True,
+                     "difficulty": "debatable", "note": note, "party": name, "source": "debatable"})
+    out["same_payee"] = (rows, "sp", lambda r: r["party"])
+
+    # voucher_match: a yes-variant against that party's voucher (yes), a look-alike against it (no), an unrelated
+    # party's line against it (no, easy), then the hand-written extras and the debatable cases.
+    rows = []
+    parties = [p for p in c.PARTIES if p[3]]
+    for i, (name, kind, source, pos, neg) in enumerate(parties):
+        inbound = kind in c.INBOUND
+        for body, diff, note in pos[:2]:
+            d = c.wrap(body, kind, f"vm:{name}:{body}")
+            rows.append({"state": {"bank_line": line(d, "in" if inbound else "out"), "voucher": party_voucher(name, kind, f"{name}:{body}")},
+                         "label": True, "debatable": False, "difficulty": diff, "note": note, "party": name, "source": source})
+        for body, k, diff, note in neg:
+            if (k in c.INBOUND) != inbound:
+                continue  # code checks direction; a voucher in the other direction never reaches the model
+            d = c.wrap(body, k, f"vm:{name}:{body}")
+            rows.append({"state": {"bank_line": line(d, "in" if inbound else "out"), "voucher": party_voucher(name, kind, f"{name}:{body}")},
+                         "label": False, "debatable": False, "difficulty": diff, "note": note, "party": name, "source": source})
+        if i % 2 == 0:  # an unrelated party in the same direction: the common, easy "no"
+            same_dir = [p for p in parties if (p[1] in c.INBOUND) == inbound and p[0] != name and p[1] != kind] or \
+                       [p for p in parties if (p[1] in c.INBOUND) == inbound and p[0] != name]
+            other = random.Random(f"{c.SEED}:unrelated:{name}").choice(same_dir)
+            d = c.wrap(other[3][0][0], other[1], f"vm-unrelated:{name}")
+            rows.append({"state": {"bank_line": line(d, "in" if inbound else "out"), "voucher": party_voucher(name, kind, f"{name}:unrelated")},
+                         "label": False, "debatable": False, "difficulty": "easy", "note": f"unrelated party ({other[0]})", "party": name, "source": source})
+    for j, (d, direction, spec, label, diff, note) in enumerate(c.VOUCHER_EXTRA):
+        rows.append({"state": {"bank_line": line(d, direction), "voucher": voucher(spec)}, "label": label, "debatable": False,
+                     "difficulty": diff, "note": note, "party": f"extra-{j}", "source": "hand-written"})
+    for j, (d, direction, spec, lean, note) in enumerate(c.VOUCHER_DEBATABLE):
+        rows.append({"state": {"bank_line": line(d, direction), "voucher": voucher(spec)}, "label": lean, "debatable": True,
+                     "difficulty": "debatable", "note": note, "party": f"debatable-{j}", "source": "debatable"})
+    for r in rows:
+        r["state"]["voucher"] = {**r["state"]["voucher"], "remark": mask(r["state"]["voucher"]["remark"])}
+    out["voucher_match"] = (rows, "vm", lambda r: r["party"])
+
+    # is_transfer: each description in each company feed it can appear in, labeled by the stated rule.
+    rows = []
+    for d, direction, account, target, profiles, diff, note in c.IS_TRANSFER:
+        for p in profiles:
+            label = c.transfer_label(target, p)
+            off_list = target != "none" and not label  # reads like a transfer, but the other side isn't on this company's list
+            rows.append({"state": {"bank_line": {**line(d, direction), "account": account}, "company_accounts": c.PROFILES[p]["accounts"]},
+                         "label": label, "debatable": False, "difficulty": "hard" if off_list else diff,
+                         "note": f"{note}; not on this company's list" if off_list else note,
+                         "target": target, "profile": p, "source": "hand-written"})
+    for d, direction, account, p, lean, note in c.IS_TRANSFER_DEBATABLE:
+        rows.append({"state": {"bank_line": {**line(d, direction), "account": account}, "company_accounts": c.PROFILES[p]["accounts"]},
+                     "label": lean, "debatable": True, "difficulty": "debatable", "note": note, "target": "unclear", "profile": p, "source": "debatable"})
+    out["is_transfer"] = (rows, "tr", lambda r: r["state"]["bank_line"]["description"])
+
+    # account_for_new_payee
+    rows = []
+    for d, label, diff, note in c.ACCOUNT:
+        assert label in opts, label
+        rows.append({"state": {"business": BUSINESS, "bank_line": line(d, "out")}, "label": label, "acceptable": [],
+                     "debatable": False, "difficulty": diff, "note": note, "source": "hand-written"})
+    for d, label, acceptable, note in c.ACCOUNT_DEBATABLE:
+        for a in [label, *acceptable]:
+            assert a in opts, a
+        rows.append({"state": {"business": BUSINESS, "bank_line": line(d, "out")}, "label": label, "acceptable": acceptable,
+                     "debatable": True, "difficulty": "debatable", "note": note, "source": "debatable"})
+    out["account_for_new_payee"] = (rows, "ac", lambda r: r["state"]["bank_line"]["description"])
+
+    V2_CASES.mkdir(parents=True, exist_ok=True)
+    manifest = {"seed": c.SEED, "dev_share": DEV_SHARE, "judgments": {}}
+    for j, (rows, prefix, group_of) in out.items():
+        descs = Counter((json.dumps(r["state"], sort_keys=True)) for r in rows)
+        dupes = [k for k, n in descs.items() if n > 1]
+        assert not dupes, f"{j}: duplicate states {dupes[:3]}"
+        for i, r in enumerate(rows, 1):
+            r["id"] = f"{prefix}2-{i:03d}"
+        assign_split(rows, group_of, f"{c.SEED}:{j}")
+        rows = [{k: r[k] for k in ["id", "state", "label", *[x for x in r if x not in ("id", "state", "label")]]} for r in rows]
+        write(j, rows, V2_CASES)
+        text = (V2_CASES / f"{j}.jsonl").read_bytes()
+        mix = Counter((r["split"], str(r["label"]) if j != "account_for_new_payee" else ("NONE" if r["label"] == "NONE" else "account"),
+                       r["difficulty"]) for r in rows)
+        manifest["judgments"][j] = {"sha256": hashlib.sha256(text).hexdigest(), "cases": len(rows),
+                                    "by_split": dict(Counter(r["split"] for r in rows)),
+                                    "mix": {" / ".join(k): n for k, n in sorted(mix.items())}}
+    (V2_CASES / "account_options.json").write_text(json.dumps(opts, indent=1) + "\n")
+    (V2_CASES / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n")
+    print(f"eval/v2/cases/manifest.json: split by seed {c.SEED}, dev share {DEV_SHARE}")
+
+
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--version", default="v1", choices=["v1", "v2"])
+    if ap.parse_args().version == "v2":
+        build_v2()
+    else:
+        main()
