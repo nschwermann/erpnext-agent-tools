@@ -1,0 +1,150 @@
+{
+ "lines": 50000,
+ "load_seconds": 196.1,
+ "rss_after_load_mb": 143.7,
+ "drain_after_load_seconds": 93.1,
+ "drain_progress": [
+  {
+   "s": 0,
+   "not_examined": 24514,
+   "sweep": "started"
+  },
+  {
+   "s": 5,
+   "not_examined": 23172,
+   "sweep": "started"
+  },
+  {
+   "s": 10,
+   "not_examined": 21799,
+   "sweep": "started"
+  },
+  {
+   "s": 15,
+   "not_examined": 20455,
+   "sweep": "started"
+  },
+  {
+   "s": 20,
+   "not_examined": 19054,
+   "sweep": "started"
+  },
+  {
+   "s": 25,
+   "not_examined": 17628,
+   "sweep": "started"
+  },
+  {
+   "s": 30,
+   "not_examined": 16246,
+   "sweep": "started"
+  },
+  {
+   "s": 36,
+   "not_examined": 14852,
+   "sweep": "started"
+  },
+  {
+   "s": 41,
+   "not_examined": 13471,
+   "sweep": "started"
+  },
+  {
+   "s": 46,
+   "not_examined": 12070,
+   "sweep": "started"
+  },
+  {
+   "s": 51,
+   "not_examined": 10688,
+   "sweep": "started"
+  },
+  {
+   "s": 56,
+   "not_examined": 9316,
+   "sweep": "started"
+  },
+  {
+   "s": 61,
+   "not_examined": 7906,
+   "sweep": "started"
+  },
+  {
+   "s": 66,
+   "not_examined": 6479,
+   "sweep": "started"
+  },
+  {
+   "s": 72,
+   "not_examined": 5051,
+   "sweep": "started"
+  },
+  {
+   "s": 77,
+   "not_examined": 3628,
+   "sweep": "started"
+  },
+  {
+   "s": 82,
+   "not_examined": 2208,
+   "sweep": "started"
+  },
+  {
+   "s": 88,
+   "not_examined": 785,
+   "sweep": "started"
+  },
+  {
+   "s": 93,
+   "not_examined": 0,
+   "sweep": "finished"
+  }
+ ],
+ "sweep_seconds": 0.3,
+ "sweep": {
+  "examined": 0,
+  "passes": 1,
+  "batches": 0,
+  "seconds": 0.0
+ },
+ "rss_peak_mb": 144.0,
+ "health": {
+  "site": "loadtest.localhost",
+  "in_no_state": 0,
+  "ok": true,
+  "not_examined": 0,
+  "mislabeled": 0,
+  "oldest_in_no_state": null,
+  "oldest_age_seconds": 0,
+  "by_state": {
+   "Not Examined": 0,
+   "Proposed": 39967,
+   "Needs Person": 10033,
+   "Reconciled": 0
+  },
+  "sweep": "finished",
+  "checked_at": "2026-11-26 00:35:30.615677"
+ },
+ "health_seconds": 0.34,
+ "rerun": {
+  "examined": 0,
+  "passes": 1,
+  "batches": 0,
+  "seconds": 0.0
+ },
+ "rerun_seconds": 0.3,
+ "proposals": {
+  "Pending": 35287
+ },
+ "engine_proposals_per_line_max": 1,
+ "tiers": {
+  "Bulk": 28337,
+  "Hold": 31,
+  "Review": 6919
+ },
+ "db_rows": 50000,
+ "queue_container_peak_mib": 99.1,
+ "wall_seconds": 290.8,
+ "lines_per_second": 172.9,
+ "bulk": false
+}
