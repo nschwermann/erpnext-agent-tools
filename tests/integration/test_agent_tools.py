@@ -81,6 +81,41 @@ def status_of(err: ERPError) -> int:
     return err.status_code
 
 
+def drain(agent, timeout: float = 300) -> dict:
+    """Run the rules engine until nothing is left to examine, and wait for the background sweep that
+    every import queues: the engine decides new lines on its own now, not only when run_rules is called."""
+    import time
+
+    deadline = time.time() + timeout
+    while agent._request("POST", "/api/method/agent_tools.engine.run", json={"limit": 2000})["remaining"]:
+        assert time.time() < deadline, "the queue didn't drain"
+    while True:
+        h = agent.call("agent_tools.bank_queue.health", "GET")
+        if h["not_examined"] == 0 and h["sweep"] not in ("queued", "started"):
+            return h
+        assert time.time() < deadline, f"the background sweep didn't finish: {h}"
+        time.sleep(1)
+
+
+def queue_lines(agent, tag: str) -> list[dict]:
+    """Every unreconciled line whose description has `tag`, paging through list_bank_transactions."""
+    found, after = [], None
+    while True:
+        page = agent.call("agent_tools.tools.list_bank_transactions", "GET", limit=500, after=after)
+        found += [t for t in page if tag in (t["description"] or "")]
+        if len(page) < 500:
+            return found
+        after = page[-1]["name"]
+
+
+def proposals_for(admin, names, **filters) -> list[dict]:
+    # POST, since a long list of names doesn't fit in a URL.
+    return admin.call("frappe.client.get_list", doctype="Agent Proposal", limit_page_length=5000,
+                      filters={"bank_transaction": ["in", list(names)], **filters},
+                      fields=["name", "bank_transaction", "other_bank_transaction", "proposal_type", "status", "source",
+                              "proposed_by", "confidence", "tier", "account", "description"])
+
+
 def test_agent_can_read_the_books(agent, books):
     assert agent.get_list("Account", filters={"company": books["company"]}, limit=5)
     assert agent.get_list("GL Entry", limit=1) is not None
@@ -228,23 +263,27 @@ def test_read_tools_see_history_and_queue(admin, agent, books, tmp_path):
 
     tag = word()
     csv = tmp_path / "statement.csv"
-    csv.write_text(f"Date,Description,Amount\n{books['date']},POS DEBIT LANTERN CAFE {tag},-31.25\n"
-                   f"{books['date']},POS DEBIT LANTERN CAFE {tag},-18.75\n")
+    # A payee no earlier run or seeded history shares two words with, so its history is its own.
+    payee = f"{word()} {tag}"
+    csv.write_text(f"Date,Description,Amount\n{books['date']},POS DEBIT {payee},-31.25\n"
+                   f"{books['date']},POS DEBIT {payee},-18.75\n")
     assert import_csv(admin, csv, books["bank_gl"])["added"] == 2
     assert import_csv(admin, csv, books["bank_gl"])["added"] == 0  # importing again adds nothing
 
-    queue = agent.call("agent_tools.tools.list_bank_transactions", "GET", limit=500)
-    mine = [t for t in queue if tag in t["description"]]
+    mine = queue_lines(agent, tag)
     assert len(mine) == 2 and all(t["ledger_account"] == books["bank_gl"] for t in mine)
 
     first = propose(agent, "Categorize Bank Transaction", {"bank_transaction": mine[0]["name"], "account": books["expense"]})
     admin.call("agent_tools.api.approve", names=[first["name"]])
-    history = agent.call("agent_tools.tools.similar_history", "GET", description=f"LANTERN CAFE {tag}")
+    history = agent.call("agent_tools.tools.similar_history", "GET", description=payee)
     assert history["accounts"][0]["account"] == books["expense"] and history["strength"] == 1.0
 
     second = propose(agent, "Categorize Bank Transaction", {"bank_transaction": mine[1]["name"], "account": books["expense"]})
-    queue = agent.call("agent_tools.tools.list_bank_transactions", "GET", limit=500)
-    assert next(t for t in queue if t["name"] == mine[1]["name"])["pending_proposal"] == second["name"]
+    row = next(t for t in queue_lines(agent, tag) if t["name"] == mine[1]["name"])
+    # The background rules engine may have filed one too; either way the line shows an open proposal.
+    assert row["pending_proposal"] in {p["name"] for p in proposals_for(admin, [mine[1]["name"]], status="Pending")}
+    assert second["name"] in {p["name"] for p in proposals_for(admin, [mine[1]["name"]], status="Pending")}
+    assert row["queue_state"] == "Proposed"
     assert agent.call("agent_tools.tools.list_proposals", "GET", status="Pending")
 
 
@@ -261,8 +300,8 @@ def test_a_transfer_pairs_with_its_other_side(admin, agent, books):
                         "withdrawal": amount, "description": "ONLINE TRANSFER TO SAVINGS"})["name"]
     back = admin.insert({"doctype": "Bank Transaction", "docstatus": 1, "date": books["date"], "bank_account": other_bank,
                          "deposit": amount, "description": "ONLINE TRANSFER FROM CHECKING"})["name"]
-    filed = agent._request("POST", "/api/method/agent_tools.engine.run", json={})["filed"]
-    transfer = next(f for f in filed if f["bank_transaction"] in (out, back))
+    drain(agent)
+    [transfer] = [p for p in proposals_for(admin, [out, back], status="Pending") if p["proposal_type"] == "Internal Transfer"]
     doc = admin.get_doc("Agent Proposal", transfer["name"])
     assert doc["proposal_type"] == "Internal Transfer" and {doc["bank_transaction"], doc["other_bank_transaction"]} == {out, back}
     assert (doc["confidence"], doc["tier"]) == (97, "Bulk")
@@ -288,17 +327,19 @@ def test_rules_engine_decides_what_it_can_and_scores_it(admin, agent, books, tmp
                    f"{books['date']},NEVER SEEN BEFORE {tag},-9.99\n")
     import_csv(admin, csv, books["bank_gl"])
 
-    out = agent._request("POST", "/api/method/agent_tools.engine.run", json={})
-    mine = [f for f in out["filed"] if tag in (admin.get_doc("Agent Proposal", f["name"])["description"] or "")]
-    assert len(mine) == 1
-    filed = admin.get_doc("Agent Proposal", mine[0]["name"])
+    drain(agent)
+    lines = {t["description"]: t for t in queue_lines(agent, tag)}
+    known, unknown = lines[f"POS DEBIT LANTERN CAFE {tag} #4471"], lines[f"NEVER SEEN BEFORE {tag}"]
+    [filed] = proposals_for(admin, [known["name"], unknown["name"]])
+    assert filed["bank_transaction"] == known["name"] and known["queue_state"] == "Proposed"
     assert filed["proposal_type"] == "Categorize Bank Transaction" and filed["account"] == books["expense"]
     assert (filed["confidence"], filed["tier"], filed["source"]) == (93, "Bulk", "rules engine")
-    assert any(tag in line["description"] and line["reason"].startswith("no history") for line in out["left"])
+    assert unknown["queue_state"] == "Needs Person" and unknown["queue_reason"].startswith("Rules engine: no history")
 
     # Running it again files nothing new for these lines.
     again = agent._request("POST", "/api/method/agent_tools.engine.run", json={})
-    assert not [f for f in again["filed"] if f["bank_transaction"] == filed["bank_transaction"]]
+    assert not [f for f in again["filed"] if f["bank_transaction"] in (known["name"], unknown["name"])]
+    assert len(proposals_for(admin, [known["name"], unknown["name"]])) == 1
 
 
 def test_the_agent_cannot_raise_a_score(admin, agent, books):

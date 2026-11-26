@@ -87,15 +87,62 @@ def cmd_agent_provision(args: argparse.Namespace) -> int:
 
 
 def cmd_agent_rules(args: argparse.Namespace) -> int:
+    """Run the engine a batch at a time until no line is left to examine."""
     from .mcp.server import agent_client
     erp = agent_client()
-    out = erp._request("POST", "/api/method/agent_tools.engine.run", json={"bank_account": args.bank_account},
-                       headers={"X-Agent-Tool": "eat agent rules"})
-    for f in out["filed"]:
-        print(f"  {f['tier']:<7} {f['confidence']:>3}%  {f['decision']}")
-    print(f"Filed {len(out['filed'])}: " + ", ".join(f"{n} {t}" for t, n in out["by_tier"].items()))
-    for line in out["left"]:
-        print(f"  left    {line['description'][:40]:<40}  {line['reason']}")
+    filed, left, recheck, stalled = 0, 0, int(args.recheck), 0
+    while True:
+        out = erp._request("POST", "/api/method/agent_tools.engine.run",
+                           json={"bank_account": args.bank_account, "limit": args.batch, "recheck": recheck},
+                           headers={"X-Agent-Tool": "eat agent rules"})
+        recheck = 0
+        filed, left = filed + len(out["filed"]), left + len(out["left"])
+        if args.verbose:
+            for f in out["filed"]:
+                print(f"  {f['tier']:<7} {f['confidence']:>3}%  {f['decision']}")
+            for line in out["left"]:
+                print(f"  left    {(line.get('description') or '')[:40]:<40}  {line['reason']}")
+        tiers = ", ".join(f"{n} {t}" for t, n in out["by_tier"].items())
+        print(f"Examined {out['examined']}: filed {len(out['filed'])} ({tiers}), {len(out['left'])} need a person. "
+              f"{out['remaining']:,} left to examine.", flush=True)
+        if not out["remaining"] or args.once:
+            break
+        # Lines another run is examining right now are skipped here; the background sweep finishes them.
+        stalled = stalled + 1 if not out["examined"] else 0
+        if stalled >= 3:
+            print("Nothing examined in three batches: the background sweep is working the same lines. "
+                  "Check with `eat agent queue-health`.")
+            break
+    print(f"Filed {filed} in all. {out['needs_person']:,} lines need a person: `eat agent needs-person`.")
+    return 0
+
+
+def cmd_agent_queue_health(args: argparse.Namespace) -> int:
+    from .mcp.server import agent_client
+    h = agent_client().call("agent_tools.bank_queue.health", "GET", bank_account=args.bank_account)
+    if args.json:
+        print(json.dumps(h, indent=1))
+    else:
+        print(f"{h['site']}: {h['in_no_state']:,} unreconciled lines in no state"
+              + (f", the oldest {h['oldest_age_seconds'] // 60:,} min ({h['oldest_in_no_state']})" if h["in_no_state"] else "")
+              + f". Sweep: {h['sweep'] or 'idle'}.")
+        print("  " + ", ".join(f"{s} {n:,}" for s, n in h["by_state"].items()) + f", mislabeled {h['mislabeled']:,}")
+    return 0 if h["ok"] else 1
+
+
+def cmd_agent_needs_person(args: argparse.Namespace) -> int:
+    from .mcp.server import agent_client
+    erp, after, shown = agent_client(), args.after, 0
+    while True:
+        page = erp.call("agent_tools.bank_queue.needs_person", "GET", bank_account=args.bank_account, after=after, limit=100)
+        for line in page["lines"]:
+            print(f"  {line['bank_transaction']}  {line['date']}  {line['amount']:>11,.2f}  "
+                  f"{(line['description'] or '')[:40]:<40}  {line['reason']}")
+        shown += len(page["lines"])
+        after = page["next"]
+        if not after or (args.limit and shown >= args.limit):
+            break
+    print(f"{shown:,} of {page['total']:,} lines that need a person" + (f"; continue with --after {after}" if after else ""))
     return 0
 
 
@@ -156,7 +203,20 @@ def main(argv: list[str] | None = None) -> int:
     pr.set_defaults(func=cmd_agent_provision)
     ru = agent.add_parser("rules", help="Run the rules engine as the agent: a scored proposal for every line it can decide")
     ru.add_argument("--bank-account", help="Only this Bank Account")
+    ru.add_argument("--batch", type=int, default=500, help="Lines per request (at most 5,000)")
+    ru.add_argument("--once", action="store_true", help="One batch only")
+    ru.add_argument("--recheck", action="store_true", help="First send the lines it left before back through it")
+    ru.add_argument("-v", "--verbose", action="store_true", help="Print every line filed or left")
     ru.set_defaults(func=cmd_agent_rules)
+    qh = agent.add_parser("queue-health", help="Unreconciled bank lines in no state (must be 0); exits 1 if any")
+    qh.add_argument("--bank-account", help="Only this Bank Account")
+    qh.add_argument("--json", action="store_true")
+    qh.set_defaults(func=cmd_agent_queue_health)
+    np = agent.add_parser("needs-person", help="List the bank lines that need a person, with the reason, oldest first")
+    np.add_argument("--bank-account", help="Only this Bank Account")
+    np.add_argument("--after", help="Start after this Bank Transaction (from a previous listing)")
+    np.add_argument("--limit", type=int, default=0, help="Stop after this many (default: all)")
+    np.set_defaults(func=cmd_agent_needs_person)
     sub.add_parser("mcp", help="Run the MCP server on stdio, as the agent user").set_defaults(func=cmd_mcp)
 
     bank = sub.add_parser("bank", help="Bank statements").add_subparsers(dest="bank_cmd", required=True)

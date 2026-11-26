@@ -2,8 +2,14 @@ const OPEN = ["Pending", "Failed"];
 const COLORS = { Pending: "orange", Applied: "green", Rejected: "gray", Failed: "red" };
 
 frappe.listview_settings["Agent Proposal"] = {
-	add_fields: ["status", "proposal_type", "description", "decision", "tier"],
+	add_fields: ["status", "proposal_type", "description", "decision", "tier", "agent_concerns", "agent_concern"],
 	formatters: {
+		// An agent raised a concern: show how many, with the latest as the tooltip.
+		agent_concerns(value, df, doc) {
+			if (!value) return "";
+			const tip = frappe.utils.escape_html(doc.agent_concern || "");
+			return `<span class="indicator-pill red" title="${tip}">${cint(value)}</span>`;
+		},
 		// Rules and new parties have no amount; show a blank, not $0.00.
 		amount(value) {
 			return value ? format_currency(value) : "";

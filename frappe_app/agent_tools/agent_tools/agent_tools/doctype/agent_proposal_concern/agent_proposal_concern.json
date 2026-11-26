@@ -1,0 +1,133 @@
+{
+ "actions": [],
+ "autoname": "APC-.#####",
+ "creation": "2026-11-26 01:00:00",
+ "description": "An agent's concern about an open Agent Proposal. It never changes the proposal's payload; it can only lower its tier. Append-only.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "proposal",
+  "concern",
+  "suggested_action",
+  "cb_1",
+  "flag",
+  "tier_before",
+  "tier_after",
+  "raised_by",
+  "bank_transaction"
+ ],
+ "fields": [
+  {
+   "fieldname": "proposal",
+   "fieldtype": "Link",
+   "options": "Agent Proposal",
+   "label": "Proposal",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "concern",
+   "fieldtype": "Small Text",
+   "label": "Concern",
+   "reqd": 1,
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "suggested_action",
+   "fieldtype": "Small Text",
+   "label": "Suggested action",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "flag",
+   "fieldtype": "Select",
+   "label": "Flag",
+   "options": "\npossible_duplicate\nhistory_looks_wrong\namount_unusual\npossibly_personal\ndescription_ambiguous",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "tier_before",
+   "fieldtype": "Select",
+   "label": "Tier before",
+   "options": "\nBulk\nReview\nHold",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tier_after",
+   "fieldtype": "Select",
+   "label": "Tier after",
+   "options": "\nBulk\nReview\nHold",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "raised_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Raised by",
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "bank_transaction",
+   "fieldtype": "Link",
+   "options": "Bank Transaction",
+   "label": "Bank Transaction",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-11-26 01:00:00",
+ "modified_by": "Administrator",
+ "module": "Agent Tools",
+ "name": "Agent Proposal Concern",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Agent"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Agent Approver"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Accounts Manager"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Auditor"
+  },
+  {
+   "export": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "concern",
+ "track_changes": 1
+}

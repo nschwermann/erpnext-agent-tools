@@ -222,6 +222,53 @@ def matched_as(voucher, bank_gl):
 	return None
 
 
+INVOICE_HINT = {
+	"Sales Invoice": "To record a customer payment against it, use propose_payment.",
+	"Purchase Invoice": "To record paying it, use propose_payment.",
+}
+
+
+def voucher_allocable(txn, bank_gl: str, doctype: str, name: str) -> float:
+	"""How much of a voucher can still be matched to this bank line, from the ledger, the way ERPNext's
+	own reconciliation computes it (bank_transaction.get_clearance_details): the voucher's live GL entries
+	on this line's bank account, less what other bank lines already have allocated against it. Refuses,
+	with what to do instead, when ERPNext would refuse at approval, or when the money moves the other way."""
+	from erpnext.accounts.doctype.bank_transaction.bank_transaction import get_total_allocated_amount
+
+	if doctype == "Bank Transaction":
+		other = frappe.db.get_value("Bank Transaction", name, ["bank_account", "unallocated_amount", "deposit", "docstatus"],
+									as_dict=True)
+		if not other or other.docstatus != 1:
+			fail(_("Bank Transaction {0} doesn't exist or isn't submitted").format(name))
+		if frappe.db.get_value("Bank Account", other.bank_account, "account") != bank_gl:
+			fail(_("Bank Transaction {0} is in another bank account than {1}").format(name, label(bank_gl)))
+		if logic.money(other.unallocated_amount) <= 0:
+			fail(_("Bank Transaction {0} is already fully reconciled").format(name))
+		return logic.money(other.unallocated_amount)
+
+	net = frappe.db.sql(
+		"""SELECT SUM(debit_in_account_currency - credit_in_account_currency), COUNT(*) FROM `tabGL Entry`
+			WHERE voucher_type = %s AND voucher_no = %s AND account = %s AND is_cancelled = 0""",
+		(doctype, name, bank_gl))[0]
+	if not net[1]:
+		fail(_("{0} {1} doesn't post to {2}, so it can't be matched to this bank line. {3}").format(
+			doctype, name, label(bank_gl), INVOICE_HINT.get(doctype, "")).strip())
+	signed = logic.money(net[0])
+	deposit = logic.money(txn.deposit) > 0
+	if signed == 0:
+		fail(_("{0} {1} nets to zero on {2}").format(doctype, name, label(bank_gl)))
+	if (signed > 0) != deposit:
+		fail(_("{0} {1} moves money {2} {3}, but this bank line is a {4}").format(
+			doctype, name, "into" if signed > 0 else "out of", label(bank_gl), "deposit" if deposit else "withdrawal"))
+	taken = (get_total_allocated_amount([(doctype, name)]).get((doctype, name)) or {}).get(bank_gl) or {}
+	allocable = logic.money(abs(signed) - logic.money(taken.get("total")))
+	if allocable <= 0:
+		lines = frappe.get_all("Bank Transaction Payments", filters={"payment_document": doctype, "payment_entry": name,
+																	 "parenttype": "Bank Transaction"}, pluck="parent")
+		fail(_("{0} {1} is already reconciled against {2}").format(doctype, name, ", ".join(sorted(set(lines))) or _("other bank lines")))
+	return allocable
+
+
 @executor("Match Bank Transaction")
 class Match:
 	"""payload: {bank_transaction, vouchers: [{payment_doctype, payment_name, amount}]}"""
@@ -236,14 +283,22 @@ class Match:
 		if not vouchers:
 			fail(_("Name at least one voucher to match"))
 		allowed = get_reconcilable_doctypes()
+		bank_gl = frappe.db.get_value("Bank Account", txn.bank_account, "account")
+		remaining = logic.money(txn.unallocated_amount)
+		seen = set()
 		for v in vouchers:
 			if v.get("payment_doctype") not in allowed:
 				fail(_("{0} can't be matched to a bank transaction").format(v.get("payment_doctype")))
 			if frappe.db.get_value(v["payment_doctype"], v.get("payment_name"), "docstatus") != 1:
 				fail(_("{0} {1} doesn't exist or isn't submitted").format(v["payment_doctype"], v.get("payment_name")))
-		total = logic.money(sum(logic.money(v.get("amount")) for v in vouchers))
-		if total > logic.money(txn.unallocated_amount):
-			fail(_("Vouchers total {0} but only {1} is unreconciled").format(total, txn.unallocated_amount))
+			if (v["payment_doctype"], v["payment_name"]) in seen:
+				fail(_("{0} {1} is named twice").format(v["payment_doctype"], v["payment_name"]))
+			seen.add((v["payment_doctype"], v["payment_name"]))
+			if remaining <= 0:
+				fail(_("The vouchers before {0} already cover this bank line").format(v["payment_name"]))
+			# The amount is the ledger's, not the payload's: what ERPNext will allocate on approval.
+			v["amount"] = min(voucher_allocable(txn, bank_gl, v["payment_doctype"], v["payment_name"]), remaining)
+			remaining = logic.money(remaining - v["amount"])
 		return txn, vouchers
 
 	def score(self, doc, txn, vouchers, bank):
@@ -276,6 +331,7 @@ class Match:
 
 	def prepare(self, doc, payload):
 		txn, vouchers = self.check(doc, payload)
+		doc.payload = json.dumps(payload, indent=1, sort_keys=True)  # with the ledger's amounts
 		bank = frappe.db.get_value("Bank Account", txn.bank_account, "account")
 		self.score(doc, txn, vouchers, bank)
 		names = []
@@ -291,6 +347,91 @@ class Match:
 		txn, vouchers = self.check(doc, payload)
 		reconcile_vouchers(txn.name, json.dumps(vouchers))
 		return "Bank Transaction", txn.name
+
+
+INVOICE_PARTY = {"Sales Invoice": ("Customer", "customer", "In"), "Purchase Invoice": ("Supplier", "supplier", "Out")}
+
+
+def open_invoices(doctype: str, company: str, amount: float) -> list[dict]:
+	"""Submitted, unpaid (or part-paid) invoices with exactly this much outstanding."""
+	party_type, field, _dir = INVOICE_PARTY[doctype]
+	return frappe.get_all(doctype, filters={"company": company, "docstatus": 1, "is_return": 0, "outstanding_amount": amount},
+						  fields=["name", field, "posting_date", "outstanding_amount"])
+
+
+@executor("Record Payment")
+class Payment:
+	"""payload: {bank_transaction, invoice_doctype: Sales Invoice | Purchase Invoice, invoice, party?, amount?}
+
+	A Payment Entry against the open invoice (Receive for a Sales Invoice, Pay for a Purchase Invoice),
+	reconciled to the bank line. `amount` defaults to the smaller of the invoice's outstanding amount and
+	the line's unreconciled amount; a part payment is allowed, more than either is not."""
+
+	def check(self, doc, payload):
+		txn, bank = bank_transaction(doc, payload.get("bank_transaction"))
+		doctype, name = payload.get("invoice_doctype"), payload.get("invoice")
+		if doctype not in INVOICE_PARTY:
+			fail(_("invoice_doctype is Sales Invoice or Purchase Invoice"))
+		party_type, field, direction_needed = INVOICE_PARTY[doctype]
+		inv = frappe.db.get_value(doctype, name, ["name", "docstatus", "company", field, "outstanding_amount", "is_return",
+												  "posting_date", "currency"], as_dict=True)
+		if not inv or inv.docstatus != 1:
+			fail(_("{0} {1} doesn't exist or isn't submitted").format(doctype, name))
+		if inv.company != txn.company:
+			fail(_("{0} {1} belongs to another company").format(doctype, name))
+		if inv.is_return or logic.money(inv.outstanding_amount) <= 0:
+			fail(_("{0} {1} has nothing outstanding").format(doctype, name))
+		if direction(txn) != direction_needed:
+			fail(_("A payment of a {0} is money {1}, but this bank line is a {2}").format(
+				doctype, "in" if direction_needed == "In" else "out", "deposit" if direction(txn) == "In" else "withdrawal"))
+		if payload.get("party") and payload["party"] != inv[field]:
+			fail(_("{0} {1} is {2}'s, not {3}'s").format(doctype, name, inv[field], payload["party"]))
+		outstanding, open_amount = logic.money(inv.outstanding_amount), logic.money(txn.unallocated_amount)
+		amount = logic.money(payload.get("amount")) or min(outstanding, open_amount)
+		if amount <= 0:
+			fail(_("The amount must be more than zero"))
+		if amount > outstanding:
+			fail(_("{0:,.2f} is more than the {1:,.2f} outstanding on {2}").format(amount, outstanding, name))
+		if amount > open_amount:
+			fail(_("{0:,.2f} is more than the {1:,.2f} unreconciled on this bank line").format(amount, open_amount))
+		return txn, bank, inv, party_type, inv[field], amount
+
+	def prepare(self, doc, payload):
+		from frappe.utils import date_diff
+
+		txn, bank, inv, party_type, party, amount = self.check(doc, payload)
+		payload.update(party=party, amount=amount)
+		doc.payload = json.dumps(payload, indent=1, sort_keys=True)
+		named = logic.payee_strength(logic.payee_key(party), logic.tokens(txn.description)) >= 0.66
+		same = len(open_invoices(payload["invoice_doctype"], txn.company, amount))
+		score, reasons = logic.score_payment(named, amount == logic.money(inv.outstanding_amount), same,
+											 max(0, date_diff(txn.date, inv.posting_date)))
+		rate(doc, score, reasons, invoice=inv.name, outstanding=inv.outstanding_amount)
+		if doc.tier == "Bulk":
+			doc.tier = "Review"  # a payment allocates the party's balance: always one at a time
+		kind = "Receive from" if party_type == "Customer" else "Pay"
+		show(doc, f"{kind} {party} · {inv.name}", txn)
+		part = "" if amount == logic.money(inv.outstanding_amount) else f" (part payment; {inv.outstanding_amount:,.2f} outstanding)"
+		return (f"Record a payment and reconcile it.\n{logic.describe_bank_transaction(txn)}\n\n"
+				f"  Payment Entry: {'Receive' if party_type == 'Customer' else 'Pay'} {amount:,.2f}, {party_type} {party}, "
+				f"{'into' if party_type == 'Customer' else 'out of'} {bank.account}\n"
+				f"  against {payload['invoice_doctype']} {inv.name}{part}")
+
+	def apply(self, doc, payload):
+		from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import reconcile_vouchers
+		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+		txn, bank, inv, _party_type, _party, amount = self.check(doc, payload)
+		pe = get_payment_entry(payload["invoice_doctype"], inv.name, party_amount=amount, bank_account=bank.account,
+							   reference_date=txn.date)
+		pe.posting_date = txn.date
+		pe.reference_no = (txn.reference_number or txn.description or txn.name)[:140]
+		pe.bank_account = txn.bank_account
+		pe.insert()
+		pe.submit()
+		reconcile_vouchers(txn.name, json.dumps([{"payment_doctype": "Payment Entry", "payment_name": pe.name,
+												  "amount": amount}]))
+		return "Payment Entry", pe.name
 
 
 @executor("Internal Transfer")

@@ -7,5 +7,5 @@ docker compose exec -T backend bench drop-site "$SITE" --force --no-backup --db-
 docker compose up -d --force-recreate create-site
 docker compose wait create-site
 docker compose restart backend queue scheduler >/dev/null
-rm -f ~/.local/share/eat/runs/*/*/journal.json
+rm -f "${EAT_DATA_DIR:-$HOME/.local/share/eat}"/runs/*/*/journal.json
 echo "Site $SITE recreated."

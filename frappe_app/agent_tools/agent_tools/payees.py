@@ -105,11 +105,19 @@ def history(company: str, description: str, direction: str, as_of: str | None = 
 	"""
 	key = ("agent_tools_payees", company, direction)
 	if key not in frappe.local.cache:
-		frappe.local.cache[key] = frappe.get_all(
+		rows = frappe.get_all(
 			"Agent Payee Account", filters={"company": company, "direction": direction, "uses": [">", 0]},
 			fields=["payee", "payee_key", "account", "uses", "last_used", "amounts", "last_voucher"])
+		# Rows by payee word: a payee with no word in the description can't match, so a line is scored
+		# against the few payees that share a word with it, not the whole index.
+		by_word = defaultdict(list)
+		for i, r in enumerate(rows):
+			for w in set(r.payee_key.split()):
+				by_word[w].append((i, r))
+		frappe.local.cache[key] = by_word
 	words = logic.tokens(description)
-	scored = [(logic.payee_strength(r.payee_key, words), r) for r in frappe.local.cache[key]]
+	candidates = dict(sorted({i: r for w in words for i, r in frappe.local.cache[key].get(w, ())}.items())).values()
+	scored = [(logic.payee_strength(r.payee_key, words), r) for r in candidates]
 	best = max((s for s, _ in scored), default=0)
 	rows = [r for s, r in scored if s and s == best]
 	# The most specific payee wins: "LANTERN CAFE MIDTOWN" over "LANTERN CAFE" when both are named.
