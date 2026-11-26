@@ -1,9 +1,11 @@
 """The rules engine: suggest a decision for every unreconciled bank line, with no model involved.
 
 For each line it tries, in order: your bank rules, a transfer between your own accounts (or a
-credit card payment), an existing voucher for the same amount, then the payee's history. Each
+credit card payment), an existing voucher for the same amount, the payment of one open invoice
+whose party the description names, then the payee's history. Each
 suggestion is filed as an Agent Proposal and scored like any other, so a person still approves
-it. What it can't decide is returned with the reason, for the agent or a person.
+it. What it can't decide is labelled Needs Person, with the reason, for the agent or a person.
+Which lines it examines, and when, is the bank queue's job (bank_queue.py).
 
 It runs with the caller's permissions: an agent user can only file proposals.
 """
@@ -11,8 +13,9 @@ It runs with the caller's permissions: an agent user can only file proposals.
 import frappe
 from frappe.utils import cint
 
-from agent_tools import executors, logic, payees
-from agent_tools.tools import exact_candidates, need, open_proposals
+from agent_tools import bank_queue, executors, logic, payees
+from agent_tools.logic import NEEDS_PERSON, NOT_EXAMINED, PROPOSED, RECONCILED
+from agent_tools.tools import exact_candidates, need
 
 
 def rules_for(company):
@@ -38,6 +41,27 @@ def best_candidate(txn, bank_gl, candidates):
 	return min(candidates, key=key)
 
 
+def matchable(txn, bank_gl, candidate) -> bool:
+	"""Whether a candidate passes the same ledger check a Match proposal gets when it's filed."""
+	try:
+		return executors.voucher_allocable(txn, bank_gl, candidate["doctype"], candidate["name"]) > 0
+	except frappe.ValidationError:
+		del frappe.local.message_log[-1:]
+		return False
+
+
+def invoice_paid(txn) -> tuple[str, str, str] | None:
+	"""(invoice doctype, invoice, party) when the line pays one open invoice and nothing else fits: its
+	outstanding amount is exactly the line's, and the description names its party in full. A
+	customer's deposit pays a Sales Invoice; a withdrawal pays a Purchase Invoice."""
+	doctype = "Sales Invoice" if executors.direction(txn) == "In" else "Purchase Invoice"
+	field = executors.INVOICE_PARTY[doctype][1]
+	words = logic.tokens(txn.description)
+	named = [i for i in executors.open_invoices(doctype, txn.company, logic.money(txn.unallocated_amount))
+			 if logic.payee_strength(logic.payee_key(i[field]), words) == 1.0]
+	return (doctype, named[0].name, named[0][field]) if len(named) == 1 else None
+
+
 def suggest(txn, bank_gl, rules, own) -> tuple[str, dict, str] | str:
 	"""(proposal type, payload, summary) for a bank line, or the reason there's no suggestion."""
 	words = (txn.description or "").strip()
@@ -48,6 +72,9 @@ def suggest(txn, bank_gl, rules, own) -> tuple[str, dict, str] | str:
 					f"{words} to {rule.account} (bank rule)")
 
 	mirrors = executors.find_mirrors(txn)
+	if mirrors:  # an other side an open proposal already covers is spoken for
+		taken = bank_queue.pending_for([m.name for m in mirrors])
+		mirrors = [m for m in mirrors if m.name not in taken]
 	if len(mirrors) == 1:
 		other = frappe.db.get_value("Bank Account", mirrors[0].bank_account, "account")
 		return ("Internal Transfer", {"bank_transaction": txn.name, "other_account": other, "mirror_transaction": mirrors[0].name},
@@ -62,12 +89,18 @@ def suggest(txn, bank_gl, rules, own) -> tuple[str, dict, str] | str:
 			return f"looks like a {kind}; {len(mirrors)} possible other sides"
 		return f"looks like a {kind}, but no account of yours is named and the other side isn't imported"
 
-	candidates = exact_candidates(txn.name)
+	candidates = [c for c in exact_candidates(txn.name) if matchable(txn, bank_gl, c)]
 	if candidates:
 		best = best_candidate(txn, bank_gl, candidates)
 		voucher = {"payment_doctype": best["doctype"], "payment_name": best["name"], "amount": logic.money(txn.unallocated_amount)}
 		return ("Match Bank Transaction", {"bank_transaction": txn.name, "vouchers": [voucher]},
 				f"{words} matches {best['name']}")
+
+	paid = invoice_paid(txn)
+	if paid:
+		doctype, inv, party = paid
+		return ("Record Payment", {"bank_transaction": txn.name, "invoice_doctype": doctype, "invoice": inv, "party": party},
+				f"{words}: {party} paying {inv}")
 
 	h = payees.history(txn.company, words, executors.direction(txn), as_of=str(txn.date))
 	if h["accounts"]:
@@ -77,43 +110,128 @@ def suggest(txn, bank_gl, rules, own) -> tuple[str, dict, str] | str:
 	return "no history for this payee and no matching voucher"
 
 
+class Context:
+	"""What every line in a batch shares: each company's rules and accounts, each bank account's ledger.
+	reset() between batches, so a long sweep sees new rules, approvals and payee history."""
+
+	def __init__(self):
+		self.last = None
+		self.reset()
+
+	def reset(self):
+		self.companies, self.ledgers = {}, {}
+		for key in [k for k in frappe.local.cache if isinstance(k, tuple) and str(k[0]).startswith("agent_tools_")]:
+			del frappe.local.cache[key]
+		del frappe.local.message_log[:]
+
+	def company(self, company):
+		if company not in self.companies:
+			self.companies[company] = (rules_for(company), own_accounts(company))
+		return self.companies[company]
+
+	def ledger(self, bank_account):
+		if bank_account not in self.ledgers:
+			self.ledgers[bank_account] = frappe.db.get_value("Bank Account", bank_account, "account")
+		return self.ledgers[bank_account]
+
+
+LINE_FIELDS = ("name", "docstatus", "status", "date", "description", "reference_number", "deposit", "withdrawal",
+			   "unallocated_amount", "bank_account", "company")
+
+
+def examine(name: str, ctx: Context) -> str:
+	"""Decide one Not Examined line and commit it: file a proposal, or hand it to a person with the reason.
+
+	The line is locked first (SELECT ... FOR UPDATE), so whoever examines it second waits, then finds it
+	already decided and leaves it. Returns what happened: filed, needs_person, proposed (an open proposal
+	already covered it), reconciled, skipped (already decided by someone else), retry (a deadlock with
+	another examiner; still Not Examined) or error (labelled Needs Person with the error).
+	"""
+	frappe.db.savepoint("agent_tools_line")
+	try:
+		outcome, info = decide(name, ctx)
+	except Exception as e:
+		if frappe.db.is_deadlocked(e) or frappe.db.is_timedout(e):
+			# Two examiners crossed (a transfer locks both its lines). The database rolled this one back:
+			# the line is still Not Examined, and the next pass or run picks it up.
+			frappe.db.rollback()
+			del frappe.local.message_log[:]
+			ctx.last = None
+			return "retry"
+		frappe.db.rollback(save_point="agent_tools_line")
+		del frappe.local.message_log[:]
+		bank_queue.set_state([name], NEEDS_PERSON, f"Rules engine error: {(str(e) or type(e).__name__)[:500]}")
+		outcome, info = "error", None
+	frappe.db.commit()
+	ctx.last = info
+	return outcome
+
+
+def decide(name: str, ctx: Context) -> tuple[str, dict | None]:
+	rows = frappe.db.sql(f"SELECT {', '.join(LINE_FIELDS)}, `{bank_queue.FIELD}` AS state FROM `tabBank Transaction` "
+						 "WHERE name = %s FOR UPDATE", name, as_dict=True)
+	if not rows or rows[0].docstatus != 1 or rows[0].state != NOT_EXAMINED:
+		return "skipped", None
+	txn = rows[0]
+	if txn.status != "Unreconciled" or not logic.money(txn.unallocated_amount):
+		bank_queue.set_state([name], RECONCILED)
+		return "reconciled", None
+	if bank_queue.pending_for([name]):
+		bank_queue.set_state([name], PROPOSED)
+		return "proposed", None
+	# A line a person already rejected stays with people: the engine doesn't propose it again.
+	review = bank_queue.last_review(name)
+	if review and review.status in ("Rejected", "Failed"):
+		bank_queue.set_state([name], NEEDS_PERSON, bank_queue.review_reason(review))
+		return "needs_person", {"bank_transaction": name, "reason": bank_queue.review_reason(review)}
+
+	rules, own = ctx.company(txn.company)
+	found = suggest(txn, ctx.ledger(txn.bank_account), rules, own)
+	if isinstance(found, str):
+		bank_queue.set_state([name], NEEDS_PERSON, f"Rules engine: {found}")
+		return "needs_person", {"bank_transaction": name, "date": str(txn.date), "description": txn.description,
+								"amount": -logic.money(txn.withdrawal) or logic.money(txn.deposit), "reason": found}
+	proposal_type, payload, summary = found
+	doc = frappe.get_doc({"doctype": "Agent Proposal", "proposal_type": proposal_type, "summary": summary[:240],
+						  "payload": frappe.as_json(payload), "rationale": "Rules engine: " + summary})
+	doc.flags.rules_engine = True
+	doc.insert()  # Agent Proposal.on_update labels the line (and a transfer's other side) Proposed
+	return "filed", {"name": doc.name, "bank_transaction": name, "decision": doc.decision,
+					 "confidence": doc.confidence, "tier": doc.tier}
+
+
 @frappe.whitelist(methods=["POST"])
-def run(bank_account: str | None = None, limit: int = 500) -> dict:
-	"""File a scored proposal for every unreconciled bank line the rules can decide; list the rest."""
+def run(bank_account: str | None = None, limit: int = 500, recheck: int = 0) -> dict:
+	"""Examine one batch of Not Examined bank lines, oldest first: file a scored proposal for each line the
+	rules can decide, and hand the rest to a person with the reason.
+
+	One call examines at most `limit` lines (500 by default, 5,000 at most), so it returns in seconds
+	however large the queue. `remaining` says exactly how many lines are still to examine: call again
+	until it is 0. A background sweep is queued too, so a large backlog drains without anyone calling.
+	`recheck` first sends the lines the engine left (not ones a person rejected) back to it.
+	"""
 	need("Bank Transaction")
 	need("Agent Proposal", "create")
-	filters = {"docstatus": 1, "status": "Unreconciled"}
-	if bank_account:
-		filters["bank_account"] = bank_account
-	lines = frappe.get_list("Bank Transaction", filters=filters, order_by="date asc, name asc", limit_page_length=cint(limit),
-							fields=["name", "date", "description", "reference_number", "deposit", "withdrawal",
-									"unallocated_amount", "bank_account", "company"])
-	taken = set(open_proposals([t.name for t in lines]))
-	# A line a person already rejected stays with people: the engine doesn't propose it again.
-	taken |= set(frappe.get_all("Agent Proposal", filters={"status": "Rejected", "bank_transaction": ["in", [t.name for t in lines] or [""]]},
-								pluck="bank_transaction"))
-	cache, filed, left = {}, [], []
-	for txn in lines:
-		if txn.name in taken or not logic.money(txn.unallocated_amount):
-			continue
-		if txn.company not in cache:
-			cache[txn.company] = (rules_for(txn.company), own_accounts(txn.company))
-		rules, own = cache[txn.company]
-		bank_gl = frappe.db.get_value("Bank Account", txn.bank_account, "account")
-		found = suggest(txn, bank_gl, rules, own)
-		if isinstance(found, str):
-			left.append({"bank_transaction": txn.name, "date": str(txn.date), "description": txn.description,
-						 "amount": -logic.money(txn.withdrawal) or logic.money(txn.deposit), "reason": found})
-			continue
-		proposal_type, payload, summary = found
-		doc = frappe.get_doc({"doctype": "Agent Proposal", "proposal_type": proposal_type, "summary": summary[:240],
-							  "payload": frappe.as_json(payload), "rationale": "Rules engine: " + summary})
-		doc.flags.rules_engine = True
-		doc.insert()
-		filed.append({"name": doc.name, "bank_transaction": txn.name, "decision": doc.decision,
-					  "confidence": doc.confidence, "tier": doc.tier})
-		taken.add(txn.name)
-		if payload.get("mirror_transaction"):
-			taken.add(payload["mirror_transaction"])
+	bank_queue.require_installed()
+	limit = min(max(cint(limit) or 500, 1), bank_queue.MAX_BATCH)
+	requeued = bank_queue.requeue_left(bank_account) if cint(recheck) else 0
+	# Labels the facts contradict (an ERPNext save on a site without the background queue, say) are
+	# corrected first, so this path heals on its own as the sweep does.
+	bank_queue.refresh([r.name for r in bank_queue.mislabeled(bank_account, limit=limit)])
+	frappe.db.commit()
+	ctx = Context()
+	filed, left, outcomes = [], [], {}
+	for _key, name in bank_queue.fetch_page(None, limit, bank_account):
+		outcome = examine(name, ctx)
+		outcomes[outcome] = outcomes.get(outcome, 0) + 1
+		if outcome == "filed":
+			filed.append(ctx.last)
+		elif outcome == "needs_person" and ctx.last:
+			left.append(ctx.last)
+	remaining = bank_queue.remaining(bank_account)
+	if remaining:
+		bank_queue.enqueue_sweep()
 	tiers = {t: sum(f["tier"] == t for f in filed) for t in logic.TIERS}
-	return {"filed": filed, "by_tier": tiers, "left": left}
+	return {"examined": sum(outcomes.values()), "outcomes": outcomes, "filed": filed, "by_tier": tiers, "left": left,
+			"requeued": requeued, "remaining": remaining,
+			"needs_person": bank_queue.counts(bank_account).get(NEEDS_PERSON, frappe._dict(n=0)).n}

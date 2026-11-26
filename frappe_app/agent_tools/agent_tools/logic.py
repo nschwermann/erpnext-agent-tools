@@ -194,6 +194,28 @@ def score_match(reference: str, voucher_reference: str, payee_named: bool, same_
 	return round(p * 100), reasons
 
 
+def score_payment(party_named: bool, pays_in_full: bool, same_amount_invoices: int, days_apart: int) -> tuple[int, list[str]]:
+	"""(score, reasons) for recording a bank line as a payment of an open invoice.
+
+	Never Bulk-worthy on its own: recording a payment allocates the party's balance, so the tier is
+	capped at Review by the executor whatever the score."""
+	if party_named and pays_in_full:
+		p, reasons = 0.92, ["the description names the invoice's party", "pays the outstanding amount exactly"]
+	elif party_named:
+		p, reasons = 0.75, ["the description names the invoice's party", "a part payment"]
+	elif pays_in_full:
+		p, reasons = 0.65, ["pays the outstanding amount exactly", "the description doesn't name the party"]
+	else:
+		p, reasons = 0.40, ["a part payment", "the description doesn't name the party"]
+	if same_amount_invoices > 1:
+		p = min(p, 0.55)
+		reasons.append(f"{same_amount_invoices} open invoices for this amount")
+	if days_apart > 90:
+		p *= 0.90
+		reasons.append(f"{days_apart} days after the invoice")
+	return round(p * 100), reasons
+
+
 def score_transfer(mirrors: int, named_account: bool) -> tuple[int, list[str]]:
 	"""(score, reasons) for a transfer between the company's own accounts."""
 	if mirrors == 1:
@@ -215,6 +237,21 @@ def tier(score: int, flags: list[str] = (), uses_total: int | None = None, bulk_
 			return "Hold"
 		t = TIERS[min(TIERS.index(t) + 1, 2)]
 	return t
+
+
+def concern_tier(tier: str | None, flag: str | None = None) -> str:
+	"""The tier after an agent raises a concern: one step lower, or Hold for a Hold flag. Never higher."""
+	if FLAGS.get(flag) == "Hold":
+		return "Hold"
+	t = tier if tier in TIERS else "Review"
+	return TIERS[min(TIERS.index(t) + 1, 2)]
+
+
+def words_not_in_payee(description: str, payees: list[str]) -> list[str]:
+	"""Payee words in a bank description that none of the matched payees has: "LANTERN CAFE SUPPLY CO"
+	matched to Lantern Cafe leaves SUPPLY, a hint the line may be a different business."""
+	known = {w for p in payees for w in payee_key(p).split()}
+	return [w for w in tokens(description) if w not in known]
 
 
 # -- transfers and card payments -----------------------------------------------------
@@ -248,3 +285,61 @@ def looks_like_transfer(description: str) -> str | None:
 	if TRANSFER.search(description or ""):
 		return "transfer"
 	return None
+
+
+# -- the bank queue: every line in exactly one state ------------------------------------
+# A submitted, unreconciled bank line is Not Examined (new, or sent back to the engine),
+# Proposed (an open Agent Proposal covers it) or Needs Person (the engine or a reviewer
+# handed it to a person, with the reason). Anything else ERPNext reconciled is Reconciled.
+
+NOT_EXAMINED, PROPOSED, NEEDS_PERSON, RECONCILED = "Not Examined", "Proposed", "Needs Person", "Reconciled"
+QUEUE_STATES = (NOT_EXAMINED, PROPOSED, NEEDS_PERSON, RECONCILED)
+
+
+def next_state(status: str, has_pending: bool, current: str | None, last_review: str | None = None) -> str:
+	"""A bank line's state from the facts: its ERPNext status, whether an open proposal covers it,
+	the state it has now, and the status of its most recently reviewed proposal (if any).
+
+	The facts win over the stored label, so a stale label is corrected, never trusted.
+	"""
+	if status != "Unreconciled":
+		return RECONCILED
+	if has_pending:
+		return PROPOSED
+	if last_review in ("Rejected", "Failed"):
+		return NEEDS_PERSON
+	if current == NEEDS_PERSON and last_review != "Applied":
+		return NEEDS_PERSON
+	# New, partly reconciled by an approval, or labelled Proposed or Reconciled when it isn't:
+	# back to the engine.
+	return NOT_EXAMINED
+
+
+def drain(fetch, examine, batch: int = 200, dirty=lambda: False, max_passes: int = 50) -> dict:
+	"""Examine every line `fetch` returns, oldest first, in batches, until a pass finds none.
+
+	fetch(after, limit) returns up to `limit` (key, line) pairs with key > after, in key order
+	(keyset pagination on (date, name), so a page never depends on what earlier pages did).
+	examine(line) returns an outcome name. A line examined leaves the set fetch reads, so a
+	second pass only sees lines added meanwhile, including ones dated before the cursor.
+	dirty() says whether lines were added since the pass began; it resets on each call.
+	"""
+	totals = {"examined": 0, "passes": 0, "batches": 0}
+	while totals["passes"] < max_passes:
+		totals["passes"] += 1
+		dirty()  # what's added from here on is caught by this pass or flags the next
+		after, seen = None, 0
+		while True:
+			page = fetch(after, batch)
+			if not page:
+				break
+			totals["batches"] += 1
+			for _key, line in page:
+				outcome = examine(line)
+				totals[outcome] = totals.get(outcome, 0) + 1
+				seen += 1
+			totals["examined"] += len(page)
+			after = page[-1][0]
+		if not seen and not dirty():
+			break
+	return totals

@@ -40,6 +40,16 @@ def propose(proposal_type: str, summary: str, payload, rationale: str | None = N
 			"confidence": doc.confidence, "tier": doc.tier, "evidence": json.loads(doc.evidence or "{}")}
 
 
+@frappe.whitelist(methods=["POST"])
+def flag_proposal(proposal: str, concern: str, suggested_action: str | None = None, flag: str | None = None) -> dict:
+	"""Raise a concern about an open proposal (the Agent role). The proposal stays exactly as filed:
+	the concern is its own record, shown to the reviewer, and it can only lower the proposal's tier.
+	Only a person approves or rejects."""
+	doc = frappe.get_doc({"doctype": "Agent Proposal Concern", "proposal": proposal, "concern": concern,
+						  "suggested_action": suggested_action, "flag": flag or None}).insert()
+	return {"name": doc.proposal, "concern": doc.name, "tier_before": doc.tier_before, "tier": doc.tier_after}
+
+
 def require_approver():
 	user = frappe.session.user
 	roles = frappe.get_roles(user)

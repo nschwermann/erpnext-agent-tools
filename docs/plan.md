@@ -72,6 +72,7 @@ Anything that can't be mapped goes to `unmapped.csv` for a person to decide. Not
 |---|---|---|
 | Categorize Bank Transaction | `bank_transaction`, `account` (or `splits`), optional party | `create_bank_entry_and_reconcile` (a Credit Card Entry for card accounts) |
 | Match Bank Transaction | `bank_transaction`, `vouchers` | `reconcile_vouchers` |
+| Record Payment | `bank_transaction`, `invoice_doctype` (Sales or Purchase Invoice), `invoice`, optional `party` and `amount` | a Payment Entry against the invoice (`get_payment_entry`, Receive or Pay), then `reconcile_vouchers` with the line |
 | Internal Transfer | `bank_transaction`, `other_account`, optional `mirror_transaction` | `create_internal_transfer` |
 | Journal Entry | `company`, `posting_date`, balanced `accounts` | inserts and submits the journal entry |
 | Bank Transaction Rule | the rule's fields and `description_rules` | inserts the rule |
@@ -87,37 +88,156 @@ Most bank lines repeat what the books already show, so a deterministic pass deci
 **Engine** (`engine.run`, MCP `run_rules`, CLI `eat agent rules`). For each unreconciled line, in order:
 1. your Bank Transaction Rules (ERPNext's own);
 2. a transfer: the opposite amount in another of your accounts within 5 days (both lines reconcile together), or a transfer or card-payment description naming one of your accounts ("MASTERCARD ONLINE PMT");
-3. a match: ERPNext's matching, exact amount within 45 days;
-4. the payee's history: its most-used account.
-It files each as an Agent Proposal and returns the rest with the reason. A line a person rejected isn't proposed again.
+3. a match: ERPNext's matching, exact amount within 45 days, kept only if the voucher passes the same ledger check a Match proposal gets (below);
+4. a payment of one open invoice: a deposit for exactly a Sales Invoice's outstanding amount whose customer the description names in full, or a withdrawal for a Purchase Invoice the same way. Exactly one invoice has to fit. It's filed as Record Payment, always at Review or below;
+5. the payee's history: its most-used account.
+It files each as an Agent Proposal and labels the rest Needs Person, with the reason. A line a person rejected isn't proposed again. Which lines it examines, and when, is the bank queue's job (below).
+
+## The bank queue: no line is missed
+**The requirement.** Every bank line is examined, in any situation: a full statement history of tens of thousands of lines imported at once, then monthly statements. Nothing is skipped silently.
+
+**The bug this replaces.** `engine.run` read the 500 oldest unreconciled lines and skipped the ones with an open proposal. A line with a Pending proposal stays unreconciled, and so does a line the engine left for a person. Once 500 such lines existed, every run read the same 500 and skipped them all, so line 501 and later were never examined, and nothing said so. The benchmark's 1,000-line months hit it (`bench/results/report.md`). The list of what the engine left existed only in its return value.
+
+**Every line is in exactly one state** (`bank_queue.py`, `logic.next_state`):
+
+| State | Meaning |
+|---|---|
+| Not Examined | New, or sent back to the engine (an approval only partly reconciled it, or its label was wrong) |
+| Proposed | An open (Pending) Agent Proposal covers it, as the line or as a transfer's other side |
+| Needs Person | The engine couldn't decide, or a reviewer rejected its proposal, or approving it failed. `agent_queue_reason` says which |
+| Reconciled | ERPNext reconciled it |
+
+**Where the state lives: a custom field on Bank Transaction.** `agent_queue_state` (Select, default Not Examined) and `agent_queue_reason`, created by `setup.py` like `qbo_ref`, read-only and allowed on submit. Why not a separate doctype:
+- the state sits on the line itself, so a bookkeeper filters ERPNext's own Bank Transaction list by it, and sees the reason on the form;
+- every line has a state from the moment it's inserted (the column's default), so "no row yet" can't be a state;
+- the queries are single-table, and composite indexes serve them: (`agent_queue_state`, `date`, `name`) for the sweep and the needs-person list, (`status`, `agent_queue_state`) for the check;
+- claiming a line is a row lock on the line itself (below), with nothing to keep in step.
+
+The cost is two columns on an ERPNext table. The label is never trusted on its own: `refresh` recomputes it from the facts (the line's status, its open proposals, its last reviewed proposal), and the check below counts labels the facts contradict.
+
+**How lines move.**
+- **On import.** A `doc_events` hook on Bank Transaction submit queues a sweep in the background (`frappe.enqueue`, after the commit). It's one job per site, not one per line (`job_id` with `deduplicate`), so a 50,000-line import is one job, not 50,000.
+- **On review.** Agent Proposal's `on_update` recomputes its lines: filed makes them Proposed; rejected or failed makes them Needs Person with the reviewer's note or the error; applied makes them Reconciled, or Not Examined if part of the amount is still open. A reconciliation done in ERPNext directly (`on_update_after_submit`) updates the line the same way.
+- **The sweep** (`bank_queue.sweep`, the background job). It examines every Not Examined line, oldest first, a batch of 200 at a time, using keyset pagination on (`date`, `name`), until a pass finds none. A line imported during a sweep with an older date than the cursor is caught by the next pass. A redis mark set after each import commits catches a line that lands as the last pass ends.
+- **Every 15 minutes** a scheduler job queues the sweep again: the backstop if a worker was down or a job was lost.
+
+**Idempotent, and safe to run at the same time.**
+- Each line is examined in its own transaction, under a row lock (`SELECT ... FOR UPDATE`), and committed on its own. A second examiner waits for the lock, then finds the line already Proposed or Needs Person and leaves it. So a rerun never files twice, and neither do two sweeps, a sweep and `run_rules`, or four `run_rules` calls at once (tested).
+- The sweep also holds a named database lock (`GET_LOCK`), so a second sweep returns at once instead of doing the same work.
+- An error on one line labels that line Needs Person with the error, so it can't stop the rest or be retried forever. A deadlock between two examiners (a transfer locks both its lines) rolls back only that line, which stays Not Examined for the next pass.
+- The engine still never re-proposes a line a person rejected.
+
+**`run_rules` over HTTP: one bounded batch, and an exact count of what's left.** `engine.run` examines at most `limit` lines (500 by default, 5,000 at most) and returns `remaining`, the exact number of lines still Not Examined. A client calls it until `remaining` is 0; `eat agent rules` does that. The other choice was to enqueue the work and return a job handle. A bounded batch is better here:
+- the agent needs no job-polling protocol, and each call returns in seconds (about 8 ms a line, so 4 seconds for 500), far inside the HTTP timeout;
+- the count is exact, so "how much is left" never depends on a job's progress report;
+- a large backlog drains anyway, because each call that leaves lines queues the background sweep.
+
+The response still lists what this batch filed and left (bounded by `limit`). MCP's `run_rules` returns counts only, and the agent pages the leftovers with `list_needs_person` (50 at a time by default; pass `next` as `after`). The paging is keyset too, so filing a proposal on a line, which takes it off the list, never makes the next page skip one. `recheck` sends the lines the engine left (not ones a person rejected) back through it, for when new history or rules might now decide them.
+
+**The independent check** (`bank_queue.health`; MCP `queue_health`; `eat agent queue-health`, which exits 1 when it isn't 0; Desk: the Bank Queue Health report and the "Bank lines in no state" number card). It counts unreconciled lines in no state: Not Examined, plus any line whose label the facts don't back (Proposed with no open proposal, Reconciled while still unreconciled, or no label). It reports the oldest one's age and the count in each state. Right after an import the count is the lines waiting for the sweep, and the age says whether it's keeping up; once the sweep has run it must be 0.
+
+**Who files what the background sweep proposes.** A dedicated user, `rules-engine@agent-tools.localhost`, with Agent and Auditor only, no password and no API key (`setup.py`). It isn't the reviewer, so whoever reviews can approve it, and it can't approve anything itself. `list_proposals` shows the agent its own proposals and this user's.
+
+**Measured at scale** (`bench/queue_load.py`, engine only, no model; `loadtest.localhost` with its year of payee history; synthetic lines over four years: repeat payees, new payees, unknown vendors, transfers and card payments with both sides; one Docker host, a laptop):
+
+| Lines | Load (insert and submit) | Sweep | Lines a second | Peak memory | In no state after | Second sweep |
+|---|---|---|---|---|---|---|
+| 50,000 | 141 s | 209 s | 239 | 144 MB | 0 | examined 0 |
+| 50,000, import hook on (the queue worker sweeps during the import) | 196 s | done 93 s after the import ended | 173, import included | 99 MB (queue container) | 0 | examined 0 |
+| 200,000 | 1,264 s | 1,654 s | 121 | 284 MB | 0 | examined 0 |
+
+- In every run no line had more than one engine proposal. 80% of lines ended Proposed (a proposal of their own, or the other side of a transfer's) and 20% Needs Person. The health check took 0.3 s at 50,000 lines and 2.1 s at 200,000.
+- The indexes are what keep a line's cost flat. At 200,000 lines, without them, the transfer lookup takes 162 ms instead of 0.2 ms, an open-proposal lookup 138 ms instead of 0.2 ms, and a page of the needs-person list 189 ms instead of 8 ms. The engine makes about four such lookups per line, so the 200,000-line sweep would take days, not half an hour.
+- At 200,000 lines the rate halves. A profile of 3,000 more lines on top of the 200,000 shows the per-line cost about 10% higher than on an empty table, so most of the drop comes from running the load and the sweep in one long process (275 MB after loading). In production the sweep runs in its own worker job. That wasn't measured at 200,000.
+- Not covered: books with many uncleared payments and journal entries on the bank account (ERPNext's own matching query reads them per line; the benchmark's history is cleared), and a payee index of thousands of payees (it's now looked up by payee word, not scanned, but only 45 payees were measured).
+
+**Opt in per site.** The scheduler and the doc_events hooks run on every site with the app installed. So the import hook, the 15-minute sweep and the background job do nothing unless the site's config has `agent_tools_queue_enabled` set (`bench --site <site> set-config agent_tools_queue_enabled 1`). That check reads the config before touching the database. A site holding proposals a person is reviewing keeps exactly what it has. On a site that hasn't opted in, `run_rules` still works when called, and still labels every line it examines. A site that hasn't been migrated has no `agent_queue_state` column: the hooks and jobs do nothing there, and `run_rules` says to run `bench migrate`.
 
 **Score** (`logic.py`, `rule-v0`, computed in each executor's `prepare`, never by the agent). Categorize: (uses of the account + 1) / (uses + 2), lowered for a partial payee match, an amount outside the usual range or old history, capped for little history. Match: 97 with equal references, 90 when the description names the voucher's payee, else 60 split across same-amount candidates; a different reference caps it at 35. Transfer: 97 with the other side found, 80 when only the description names the account. A bank rule you made: 95. Tiers: Bulk 90+ with 10+ uses, Review 50 to 89, Hold below 50. A possible duplicate (same payee and amount already booked through another of your accounts within 7 days) forces Hold. The agent's own number is kept as `agent_confidence`; its flags can only lower a tier. Calibration on real labels, and optional Jev judgments, come next: see the confidence research.
 
 ## Agent tools (MCP)
-**Read**
+
+### What `eat mcp` is
+`eat` is this project's CLI: `migrate`, `bank import`, `agent provision`, `agent rules`, and so on. `eat mcp` is the subcommand that starts the project's MCP server (`src/eat/mcp/server.py`). An MCP client such as Claude Code, Claude Desktop or Cursor launches it as a child process and talks to it over stdio:
+
+```
+agent (model)  <->  MCP client  <-stdio->  eat mcp  <-HTTPS, agent's API key->  ERPNext + agent_tools app
+```
+
+It is not part of ERPNext. It's a thin adapter. Each MCP tool is one call to a whitelisted method of the `agent_tools` Frappe app, which is installed inside ERPNext. The MCP server holds no business logic and no authority of its own.
+
+### Why a separate MCP server, and why this split
+- **MCP clients speak MCP, and ERPNext speaks REST.** Something has to turn tool schemas into API calls. Keeping that in a small client-side process means any MCP client works, and nothing in ERPNext has to change for a new client.
+- **All enforcement lives in ERPNext, not in the MCP server.** The roles, the 403 on direct writes, proposals, approval and the Action Log are all server side. A modified MCP server, a different client, or someone using the agent's key with curl gets exactly the same limits. That's the point: the MCP server is replaceable, and it doesn't have to be trusted.
+- **Not Frappe's built-in MCP endpoint.** Frappe v16 ships `/api/v2/mcp`, but its tools are generic create, read, update and delete. An agent on it can do whatever its key allows, and there is no proposal-and-approval flow. Here the tools are domain tools: `run_rules`, `similar_history`, and `propose_*`, which only ever file proposals.
+- **What the MCP server does add:**
+  - **A startup check.** It calls `agent_tools.api.whoami` and refuses to run if the key holds any role beyond Agent and Auditor, so an admin key can't be wired in by mistake.
+  - **Agent instructions.** It gives the agent its workflow: rules first, work the leftovers, no guessing.
+  - **Read-only hints.** It marks read tools `readOnlyHint`, so a client can auto-allow reads and prompt for proposals.
+  - **Compact results.** Every tool result is JSON with no indentation and no null or empty fields, and `list_accounts` leaves out `company` and `account_name` (the same on every row, and the name without its suffix). It changes what's sent, not what the server returns. The benchmark measured it 13% cheaper on Opus (`bench/variant_mcp.py`, variant `compact`).
+  - **Tool names for the audit log.** It tags each request with `X-Agent-Tool` and `X-Agent-Client`, so the Action Log reads like the agent's tool calls.
+
+### Credentials today: a static API key (development only)
+1. **An admin provisions the agent once.** An admin runs `eat agent provision`, logged in with their own admin credentials. It calls `agent_tools.api.provision_agent`, which only a System Manager can run. That method:
+   - creates a dedicated user holding only Auditor and Agent, and refuses a user that has any other role;
+   - generates an API key and secret with Frappe's own `generate_keys`.
+2. **The key is saved for the MCP server.** The CLI writes the key and secret to `$EAT_DATA_DIR/agent.json`, mode 0600. Alternatively, set `EAT_AGENT_API_KEY` and `EAT_AGENT_API_SECRET` in the environment.
+3. **The MCP server sends it on every request.** `eat mcp` sends `Authorization: token key:secret` with each call.
+
+Running provision again rotates the secret, and disabling the user revokes it. Frappe API keys don't expire, and the key sits on the machine running the client. That's acceptable for local development and the demo, and not for production.
+
+### Before production: OAuth
+**Planned:** the static API key is replaced with OAuth before any production use. Static keys stay for local development only. The production setup:
+- **Run the MCP server next to ERPNext.** It runs as a remote MCP server over HTTP, alongside ERPNext, instead of on a laptop.
+- **Authenticate with OAuth.** The agent authenticates through ERPNext's OAuth 2.0 provider, which MCP's authorization spec supports for remote servers.
+- **Short-lived tokens.** Tokens expire, each agent client is registered and can be revoked on its own, and nothing long-lived is stored where the client runs.
+- **Same safety model.** The token still maps to the dedicated Agent and Auditor user, so the safety model is unchanged.
+
+Not designed yet:
+- the exact grant type (authorization code with PKCE for an interactive client, or client credentials for a scheduled agent);
+- how scopes map to Frappe roles.
+
+The two upgrades should land together, so that the key is no longer on the client and access expires and can be revoked per agent:
+- **Narrower read access.** The agent reads through Auditor, which covers every accounting doctype. A custom role, plus User Permissions limiting it to one company, would cut what a leaked token exposes.
+- **A secret store.** Whatever credential remains on the server side lives in a secret store, not a file.
+
+### The tools
+**Read:**
+- `run_rules`: runs the rules engine on the next batch of Not Examined lines; it files proposals, labels the rest Needs Person, and returns counts and how many lines remain.
+- `list_needs_person`: the lines that need a person, with the reason, a page at a time.
+- `queue_health`: the bank queue's check, unreconciled lines in no state (must be 0).
+- `list_bank_transactions` (with each line's queue state; filter by it, and page with `after`)
+- `review_queue`: the rules engine's open Review and Hold proposals, oldest line first, paged with no cap. Each row has what's needed to judge it in one read: the line, the action and target, the score and tier, why it isn't Bulk (the evidence's reasons and flags), the payee it matched, the description words that payee doesn't have, and the payee's history.
+- `match_candidates` (ERPNext's matching, exact amounts within 45 days)
+- `similar_history` (a lookup in the payee index: accounts used, how often, typical amounts)
 - `list_accounts`
 - `trial_balance`
 - `general_ledger`
-- `list_bank_transactions`
-- `match_candidates` (wraps `get_linked_payments`)
-- `similar_history`
-- `get_party`
-- `list_proposals`
+- `list_proposals` (the agent's and the rules engine's, newest first, with tier, flags and concerns; paged with `after`)
 
-**Propose.** Each tool creates only an Agent Proposal; this is what runs on approval:
+**Propose.** Each of these tools creates only an Agent Proposal. This is what runs on approval:
 
 | Tool | On approval |
 |---|---|
 | `propose_categorization` | `create_bank_entry_and_reconcile` or `create_payment_entry_and_reconcile` |
 | `propose_match` | `reconcile_vouchers` |
+| `propose_payment` | a Payment Entry against the open invoice, reconciled to the line |
 | `propose_transfer` | `create_internal_transfer` |
 | `propose_journal_entry` | posts the journal entry |
 | `propose_bank_rule` | creates a Bank Transaction Rule |
 | `propose_party` | creates the party |
 
-**How they're served.** Reads are whitelisted methods in `agent_tools.tools`, one request per tool, so each call is one Action Log row; the MCP server tags it with the tool name (`X-Agent-Tool`). `similar_history` matches payee words from the bank description against journal entry remarks (migrated QBO purchases carry the payee there, and so do bank entries the agent created) and supplier names on purchase invoices, and returns the accounts used, how often, typical amounts and examples. `match_candidates` is ERPNext's own `get_linked_payments` with exact amounts within 45 days.
+**A match has to be one ERPNext can reconcile.** `Match.check` (and so the engine's own matches) asks the ledger, the way ERPNext's `get_clearance_details` does at approval: the voucher needs live GL entries on the bank line's ledger account, in the right direction (a debit for a deposit, a credit for a withdrawal), and an amount left after what other bank lines already have allocated against it. The voucher's amount comes from the ledger, not the payload. So a deposit can't be matched to an unpaid Sales Invoice (the message says to use `propose_payment`), and one payment can't be matched to two lines.
 
-**The MCP server** (`eat mcp`, stdio) only takes the agent user's key (`eat agent provision` saves it to `$EAT_DATA_DIR/agent.json`), never an admin login, and exits if `agent_tools.api.whoami` shows any role beyond Agent and Auditor. Its instructions tell the agent the workflow: match first, then history, honest confidence, and no guessing where there's no evidence.
+**Recording a payment.** `propose_payment` is for a line that pays an open invoice with no payment recorded yet. At filing it checks that the invoice is submitted and open, that the party matches, and that the amount is at most both the outstanding amount and the line's unreconciled amount (a part payment is allowed). The score (`logic.score_payment`) rewards a description that names the invoice's party and an amount that pays it in full, and drops when several open invoices have the same amount. The tier is capped at Review, because a payment allocates the party's balance. On approval, as the approver, it creates and submits the Payment Entry against the invoice and reconciles it with the line.
+
+**One open proposal per bank line.** Filing any proposal on a line (or a transfer's other side) that already has a Pending proposal is refused at filing, in `Agent Proposal.validate`, so it covers every type and every filer, the rules engine included: "line X already has open proposal Y; use flag_proposal to raise a concern". The line is locked and the check uses locking reads, so two filers at the same moment can't both pass (tested with four at once). Once the open proposal is rejected or applied, the line can take a new one.
+
+**Raise a concern.** `flag_proposal(proposal, concern, suggested_action, flag)` files an `Agent Proposal Concern`, its own append-only record (nobody can edit or delete it, Administrator included). The proposal stays exactly as filed. The only change to it is its tier, lowered one step (Bulk to Review, Review to Hold), or straight to Hold for a `possible_duplicate` or `history_looks_wrong` flag; never raised (`logic.concern_tier`). The reviewer sees the concerns on the proposal form and a Concerns column in the list. Only an open proposal takes a concern, the Agent role can create concerns and nothing more, and only a person approves or rejects. Every call is an Agent Action Log row like any other. In the `propose_*` and `flag_proposal` schemas, `flags` is a fixed enum of the values the server accepts.
+
+On the benchmark's 300-line months (Sonnet 5.5, one run of each of the three sets, `review_queue` and `flag_proposal` in the runbook), the agent flagged all 6 word-collision traps the engine filed. Before, it had named none of 12 over six runs. It also flagged the purchase charged on both the card and checking in every run. Its other two concerns per run were a check number that differs from the payment's, and an amount six times the payee's usual: both lines the engine got right, but both worth a person's look. The run cost $0.25 on average, against $0.19 before.
+
+Reads are whitelisted methods in `agent_tools.tools`, one request per tool, so each call is one Action Log row.
 
 **Bank data in:** `eat bank import <csv> --account <ledger account>` creates Bank Transactions directly (run as a person), each with a stable `transaction_id`, so re-importing a statement adds nothing. Later: Mercury's API and Amex CSVs.
 
@@ -138,5 +258,6 @@ It files each as an Agent Proposal and returns the rest with the reason. A line 
   - idempotency (applying twice creates no duplicates);
   - plan-hash enforcement.
 - **Integration:** run extract, plan, apply and verify against the local site on the sandbox company. `verify.md` must show 0.00 at every month-end.
+- **Bank queue:** `tests/test_bank_queue.py` (unit: the state rules, keyset batching past 500 lines, lines added mid-sweep, idempotency) and `tests/integration/test_bank_queue_live.py` (620 lines with a rerun, pending and rejected proposals, four concurrent runs, and the check at 0). It refuses to run on `demo.localhost`; point `EAT_ERP_URL` at a scratch site. `bench/queue_load.py` is the load test.
 - **Safety:** `tests/integration/test_agent_tools.py`. With the agent key, direct writes return 403; a proposal applies only on approval, as the approver; a failed apply rolls back and can be retried; proposals and log rows can't be edited or deleted, even by Administrator; every agent request, including denied ones, is logged.
 - **End to end:** start an agent with `claude mcp add eat -- uv run eat mcp`, import a synthetic statement, have the agent propose categories, approve them in Desk, and check the reconciled Bank Transactions.
