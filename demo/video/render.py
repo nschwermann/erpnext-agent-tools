@@ -1,12 +1,19 @@
-"""Render the migration demo video: title, QBO screenshots, replayed terminal, ERPNext screenshots, narrated.
+"""Render one of the four narrated demo videos, and a poster image next to it:
+  migration: title, QBO screenshots, the replayed terminal, ERPNext screenshots;
+  agent: the replayed agent demo, then ERPNext screenshots of the review;
+  eval: slides drawn from eval/v2/report.md, and the replayed v2 run;
+  cost: the replayed benchmark run, and slides drawn from bench/results/report.md.
 
 Frames are drawn with Pillow and piped to ffmpeg as raw RGB, so nothing piles up on disk.
 Usage (from the repo root):
-  uv run --no-project --with pillow python demo/video/render.py docs/media/migration-demo.mp4
+  uv run --no-project --with pillow python demo/video/render.py <migration|agent|eval|cost> docs/media/<name>-demo.mp4
+The eval video takes an optional third argument, the report.md to draw its slides from.
 
-Inputs, next to this file: shots/*.jpg (1400x763 browser screenshots), migration.cast.json
-(the terminal recording, made with record.py: `python demo/video/record.py demo/video/migration.cast.json
-env NO_PAUSE=1 demo/migrate-demo.sh`) and narration.json (the voice-over, one line per scene id).
+Inputs, next to this file: shots/*.jpg (1400x763 browser screenshots), the terminal recordings made with record.py
+(migration.cast.json: `python demo/video/record.py demo/video/migration.cast.json env NO_PAUSE=1 demo/migrate-demo.sh`;
+agent.cast.json: see agent-site.sh, which sets up the separate site it's recorded against; the eval and cost
+recordings live with their reports, in eval/v2/footage/ and bench/footage/) and narration.json
+(the voice-over, one line per scene id).
 Each line is spoken by ElevenLabs once and cached in voice/ under a hash of its text and voice settings;
 a missing clip needs ELEVENLABS_API_KEY. A scene lasts as long as its line needs, and in the terminal
 replay each step's line is keyed to text in the cast, and the replay holds until the line has been said.
@@ -20,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import urllib.request
 import wave
 from pathlib import Path
@@ -29,7 +37,10 @@ from PIL import Image, ImageDraw, ImageFont
 W, H, FPS = 1920, 1080, 30
 HERE = Path(__file__).resolve().parent
 D = HERE / "shots"
-OUT = sys.argv[1]
+VIDEOS = ("migration", "agent", "eval", "cost")
+if len(sys.argv) not in (3, 4) or sys.argv[1] not in VIDEOS:
+    sys.exit(f"usage: render.py {{{'|'.join(VIDEOS)}}} <out.mp4> [eval report.md, default eval/v2/report.md]")
+WHICH, OUT = sys.argv[1], sys.argv[2]
 SANS = "/System/Library/Fonts/SFNS.ttf"
 MONO = "/System/Library/Fonts/Menlo.ttc"
 BG = (15, 23, 42)
@@ -149,6 +160,11 @@ def slide(name, caption, sub="", box=None, label=""):
         bx0, by0, bx1, by1 = box
         d.rounded_rectangle([x0 + bx0 * scale, y0 + by0 * scale, x0 + bx1 * scale, y0 + by1 * scale],
                             radius=10, outline=ACCENT, width=6)
+    caption_bar(d, caption, sub, label)
+    return img
+
+
+def caption_bar(d, caption, sub="", label="", cap_h=150):
     d.rectangle([0, H - cap_h, W, H], fill=BAR)
     d.rectangle([0, H - cap_h, 10, H], fill=ACCENT)
     if label:
@@ -156,7 +172,6 @@ def slide(name, caption, sub="", box=None, label=""):
     d.text((50, H - cap_h + 52 if label else H - cap_h + 34), caption, font=F_CAP, fill=WHITE)
     if sub:
         d.text((50, H - cap_h + 100), sub, font=F_CAP2, fill=MUTED)
-    return img
 
 
 # -- terminal replay ---------------------------------------------------------------
@@ -168,7 +183,8 @@ CSI = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
 
 
 class Term:
-    def __init__(self):
+    def __init__(self, title, label):
+        self.title, self.label = title, label
         self.lines = [[]]
         self.r = self.c = 0
         self.style = (WHITE, False)
@@ -189,9 +205,11 @@ class Term:
             if m:
                 args, cmd = m.group(1), m.group(2)
                 n = int(args) if args.isdigit() else 1
-                if cmd == "A":
-                    # Docker redraws whole lines after moving up; clear them so no stale tail is left.
+                if cmd in "AF":
+                    # Docker and live tables redraw whole lines after moving up; clear them so no stale tail is left.
                     self.r = max(0, self.r - n)
+                    if cmd == "F":
+                        self.c = 0
                     self.redraw = True
                     self._line().clear()
                 elif cmd == "B":
@@ -199,7 +217,7 @@ class Term:
                 elif cmd == "G":
                     self.c = max(0, (int(args) if args.isdigit() else 1) - 1)
                 elif cmd == "K":
-                    del self._line()[self.c:]
+                    del self._line()[0 if args == "2" else self.c:]
                 elif cmd == "m":
                     fg, bold = self.style
                     for p in (args or "0").split(";"):
@@ -207,6 +225,8 @@ class Term:
                             fg, bold = WHITE, False
                         elif p == "1":
                             bold = True
+                        elif p == "2":
+                            fg = MUTED
                         elif p in COLORS:
                             fg = COLORS[p]
                     self.style = (fg, bold)
@@ -249,7 +269,7 @@ class Term:
         d.rectangle([x0, y0 + 30, x1, y0 + 46], fill=(30, 41, 59))
         for k, col in enumerate([(248, 113, 113), (250, 204, 21), (74, 222, 128)]):
             d.ellipse([x0 + 22 + k * 30, y0 + 15, x0 + 38 + k * 30, y0 + 31], fill=col)
-        centered(d, y0 + 9, "erpnext-agent-tools: demo/migrate-demo.sh", F_SMALL, MUTED)
+        centered(d, y0 + 9, self.title, F_SMALL, MUTED)
         last_row = max(self.r, max((k for k, ln in enumerate(self.lines) if ln), default=0))
         top = max(0, last_row - ROWS + 1)
         cw, lh = d.textlength("M", font=F_MONO), 30
@@ -260,42 +280,57 @@ class Term:
                     d.text((x0 + 28 + j * cw, y), ch, font=F_MONO, fill=fg, stroke_width=1 if bold else 0, stroke_fill=fg)
         d.rectangle([0, H - 150, W, H], fill=BAR)
         d.rectangle([0, H - 150, 10, H], fill=ACCENT)
-        d.text((50, H - 134), "2 · THE MIGRATION", font=F_SMALL, fill=ACCENT)
+        d.text((50, H - 134), self.label.upper(), font=F_SMALL, fill=ACCENT)
         d.text((50, H - 98), caption, font=F_CAP, fill=WHITE)
         return img
 
 
-def replay(cast_path, cap_gap=0.4, hold=1.5):
+def replay(cast_path, title, label, captions, lines, start=None, split_lines=False, poster=(), cap_gap=0.4, hold=1.5):
     """Replay the cast with idle gaps capped. A chunk holding a step marker or a cue's text waits until the
-    line before it has been said, so the voice never runs ahead of (or behind) the step on screen."""
+    line before it has been said, so the voice never runs ahead of (or behind) the step on screen.
+    captions: (marker, caption) pairs; lines: (text, line name) pairs, each line starting when the first chunk
+    containing its text is shown; a name with no line in narration.json only holds the replay until the line
+    before it ends. start: skip the cast up to the first chunk containing this text. split_lines: feed each
+    output line as its own chunk, so a long burst of output can be held partway through. poster: line names
+    whose screen goes into the poster."""
     global frame_count
     events = json.load(open(cast_path))
-    term = Term()
-    timeline, t, prev = [], 0.0, 0.0
+    if start:
+        events = events[next(k for k, (_, chunk) in enumerate(events) if start in chunk):]
+    if split_lines:
+        # One chunk per line; long plain lines (the agent's answer) wrap at word boundaries, as a reader's terminal would.
+        # A line split across two chunks is joined first, and shown when its last part arrives.
+        split, buf = [], ""
+        for et, chunk in events:
+            *done, buf = (buf + chunk).split("\n")
+            split += [(et, line + "\n") for line in done]
+        events = [(et, part) for et, line in split + ([(events[-1][0], buf)] if buf else [])
+                  for part in (["\r\n".join(textwrap.wrap(line.rstrip("\r\n"), COLS - 1)) + "\r\n"]
+                               if len(line) > COLS and "\x1b" not in line else [line])]
+    term = Term(title, label)
+    timeline, t, prev = [], 0.0, events[0][0] if start else 0.0
     for et, chunk in events:
         t += min(et - prev, cap_gap)
         prev = et
         timeline.append((t, chunk))
-    captions = [("== 0.", "Start from an empty ERPNext site"), ("== 1.", "Snapshot QuickBooks: read-only, every record, monthly trial balances"),
-                ("== 2.", "Plan: a reviewable dry run, nothing written yet"), ("== 3.", "Apply: 512 documents in about 25 seconds"),
-                ("== 4.", "Verify against QuickBooks' own trial balances, every month-end"), ("== 5.", "Run it again: nothing is created twice")]
-    # Each line starts when the first chunk containing its text is shown: steps 2, 4 and 5 speak once their output is up.
-    lines = [("== 0.", "step0"), ("== 1.", "step1"), ("512 operations", "step2"), ("== 3.", "step3"),
-             ("'done': 512", "step3-done"), ("month-ends at 0.00", "step4"), ("'done': 0,", "step5")]
+    lines = list(lines)
     caption, idx, clock, busy = captions[0][1], 0, 0.0, 0.0
     fade_to(term.render(caption))
     while True:
         now = frame_count / FPS
         while idx < len(timeline) and timeline[idx][0] <= clock:
             chunk = timeline[idx][1]
-            line = next((name for text, name in lines if text in chunk), None)
+            line = next(((text, name) for text, name in lines if text in chunk), None)
             if (line or any(m in chunk for m, _ in captions)) and now < busy:
                 break
             if line:
-                busy = now + say(line) + PAD
+                lines.remove(line)
+                busy = now + say(line[1]) + PAD
             term.feed(chunk)
             idx += 1
             caption = next((cap for m, cap in captions if m in chunk), caption)
+            if line and line[1] in poster:
+                POSTER.append(term.render(caption))
         held = idx < len(timeline) and timeline[idx][0] <= clock
         if idx == len(timeline) and clock >= t + hold and now >= busy:
             break
@@ -307,40 +342,286 @@ def replay(cast_path, cap_gap=0.4, hold=1.5):
     globals()["last"] = img
 
 
-# -- the video ---------------------------------------------------------------------
+# -- slides drawn from the eval report ----------------------------------------------
 
-emit(card("QuickBooks Online  →  ERPNext", "Full-history migration, verified to the cent", "erpnext-agent-tools · Anumatech"),
-     max(4, say("title", 0.6) + PAD))
+REPORT = Path(sys.argv[3]) if len(sys.argv) > 3 else HERE.parent.parent / "eval" / "v2" / "report.md"
+F_HEAD = font(SANS, 52)
+PANEL, RULE, GOOD, BAD = (2, 6, 23), (51, 65, 85), (74, 222, 128), (248, 113, 113)
 
-for name, cap, sub, box in [
-    ("qbo1", "A QuickBooks Online company (Intuit sandbox)", "Intuit's sample data plus two years of seeded history: Jan 2024 to Nov 2026", None),
-    ("qbo2", "Its chart of accounts, with sub-accounts", "90 accounts: banks, cards, A/R, A/P, income, expenses, equity", None),
-    ("qbo3", "Invoices, payments, bills, expenses, deposits, transfers, journal entries", "About 300 transactions across three fiscal years", None),
-    ("qbo4", "QuickBooks' trial balance as of Nov 24, 2026", "", None),
-    ("qbo5", "Total: $51,090.83", "This is the number ERPNext has to match, account by account", (366, 694, 1086, 720)),
-]:
-    img = slide(name, cap, sub, box, label="1 · The QuickBooks company")
+
+def md_table(heading, nth=0, report=None):
+    """The nth markdown table after a heading (None: from the top) in a report, as (header, rows), cells stripped
+    of ** and `."""
+    text = (report or REPORT).read_text(encoding="utf-8-sig").splitlines()
+    k = 0 if heading is None else next(i for i, l in enumerate(text) if l.startswith("#") and l.lstrip("#").strip() == heading)
+    for _ in range(nth + 1):
+        while not text[k].startswith("|"):
+            k += 1
+        rows = []
+        while k < len(text) and text[k].startswith("|"):
+            cells = [c.strip().replace("**", "").replace("`", "") for c in text[k].strip().strip("|").split("|")]
+            if not set("".join(cells)) <= set("-: "):
+                rows.append(cells)
+            k += 1
+    return rows[0], rows[1:]
+
+
+def wrap(d, text, f, width):
+    out, line = [], ""
+    for word in text.split():
+        trial = f"{line} {word}".strip()
+        if d.textlength(trial, font=f) <= width or not line:
+            line = trial
+        else:
+            out.append(line)
+            line = word
+    return out + [line] if line else out
+
+
+def table(title, header, rows, widths, caption, sub="", label="", boxes=(), tint=(), size=25, pad=0.4, right=(), color_col=None):
+    """A table on a dark panel. widths: column widths in px; boxes: row indexes to outline; tint: row indexes to
+    shade; right: right-aligned column indexes; color_col: a column whose yes/no is drawn green/red."""
+    img = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(img)
+    f = font(SANS, size)
+    x0, y = (W - sum(widths)) // 2, 40
+    d.text((x0, y), title, font=F_HEAD, fill=WHITE)
+    y += 90
+    lh, pd = int(size * 1.3), int(size * pad)
+    wrapped = [[wrap(d, c, f, w - 24) for c, w in zip(cells, widths)] for cells in [header] + rows]
+    heights = [max(len(w) for w in r) * lh + 2 * pd for r in wrapped]
+    d.rounded_rectangle([x0 - 20, y - 10, x0 + sum(widths) + 20, y + sum(heights) + 10], radius=14,
+                        fill=PANEL, outline=RULE, width=2)
+    spans = []
+    for r, (cells, h) in enumerate(zip(wrapped, heights)):
+        if r - 1 in tint:
+            d.rectangle([x0 - 8, y + 1, x0 + sum(widths) + 8, y + h - 1], fill=(30, 41, 59))
+        x = x0
+        for c, (texts, w) in enumerate(zip(cells, widths)):
+            for i, t in enumerate(texts):
+                fill = MUTED if r == 0 else WHITE
+                if r and c == color_col:
+                    fill = GOOD if t == "yes" else BAD if t == "no" else fill
+                tx = x + w - 12 - d.textlength(t, font=f) if c in right else x + 12
+                d.text((tx, y + pd + i * lh), t, font=f, fill=fill)
+            x += w
+        spans.append((y, y + h))
+        y += h
+        if r < len(rows):
+            d.line([x0, y, x0 + sum(widths), y], fill=RULE, width=1)
+    for b in boxes:
+        d.rounded_rectangle([x0 - 8, spans[b + 1][0] + 1, x0 + sum(widths) + 8, spans[b + 1][1] - 1],
+                            radius=8, outline=ACCENT, width=4)
+    caption_bar(d, caption, sub, label)
+    return img
+
+
+def bullets(title, items, caption, sub="", label=""):
+    img = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(img)
+    x0, y = 140, 70
+    d.text((x0, y), title, font=F_HEAD, fill=WHITE)
+    y += 130
+    for item in items:
+        texts = wrap(d, item, F_CAP, W - 2 * x0 - 60)
+        d.ellipse([x0, y + 16, x0 + 14, y + 30], fill=ACCENT)
+        for i, t in enumerate(texts):
+            d.text((x0 + 44, y + i * 54), t, font=F_CAP, fill=WHITE)
+        y += len(texts) * 54 + 40
+    caption_bar(d, caption, sub, label)
+    return img
+
+
+# -- the videos --------------------------------------------------------------------
+
+POSTER: list[Image.Image] = []  # the first two become <out>-poster.jpg, side by side
+FOOT = "erpnext-agent-tools · Anumatech"
+
+
+def show(img, line, least=3.2, poster=False):
     fade_to(img)
-    emit(img, max(4.5 if box else 3.8, say(name) + PAD))
+    if poster:
+        POSTER.append(img)
+    emit(img, max(least, say(line) + PAD))
 
-replay(HERE / "migration.cast.json")
 
-for name, cap, sub, box in [
-    ("erp1", "ERPNext's own Trial Balance report, fiscal year 2026", "Same accounts, same balances", None),
-    ("erp2", "Total: $51,090.83, the same to the cent", "Verified at all 35 month-ends, plus every customer and vendor balance", (296, 632, 1366, 664)),
-    ("erp3", "QuickBooks' account structure carried over", "Parents that held their own postings get an \"(Other)\" account; duplicate names get their path", None),
-    ("erp4", "Every record keeps its QuickBooks reference", "Invoices, payments, journal entries: traceable back to the source, and safe to re-run", (296, 110, 690, 215)),
-    ("erp5", "Each finished year closed into Retained Earnings", "The way QuickBooks does it implicitly", None),
-]:
-    img = slide(name, cap, sub, box, label="3 · ERPNext matches")
+def migration():
+    emit(card("QuickBooks Online  →  ERPNext", "Full-history migration, verified to the cent", FOOT),
+         max(4, say("title", 0.6) + PAD))
+    for name, cap, sub, box in [
+        ("qbo1", "A QuickBooks Online company (Intuit sandbox)", "Intuit's sample data plus two years of seeded history: Jan 2024 to Nov 2026", None),
+        ("qbo2", "Its chart of accounts, with sub-accounts", "90 accounts: banks, cards, A/R, A/P, income, expenses, equity", None),
+        ("qbo3", "Invoices, payments, bills, expenses, deposits, transfers, journal entries", "About 300 transactions across three fiscal years", None),
+        ("qbo4", "QuickBooks' trial balance as of Nov 24, 2026", "", None),
+        ("qbo5", "Total: $51,090.83", "This is the number ERPNext has to match, account by account", (366, 694, 1086, 720)),
+    ]:
+        show(slide(name, cap, sub, box, label="1 · The QuickBooks company"), name, 4.5 if box else 3.8, poster=name == "qbo5")
+    replay(HERE / "migration.cast.json", "erpnext-agent-tools: demo/migrate-demo.sh", "2 · The migration",
+           [("== 0.", "Start from an empty ERPNext site"), ("== 1.", "Snapshot QuickBooks: read-only, every record, monthly trial balances"),
+            ("== 2.", "Plan: a reviewable dry run, nothing written yet"), ("== 3.", "Apply: 512 documents in about 25 seconds"),
+            ("== 4.", "Verify against QuickBooks' own trial balances, every month-end"), ("== 5.", "Run it again: nothing is created twice")],
+           # Steps 2, 4 and 5 speak once their output is up.
+           [("== 0.", "step0"), ("== 1.", "step1"), ("512 operations", "step2"), ("== 3.", "step3"),
+            ("'done': 512", "step3-done"), ("month-ends at 0.00", "step4"), ("'done': 0,", "step5")])
+    for name, cap, sub, box in [
+        ("erp1", "ERPNext's own Trial Balance report, fiscal year 2026", "Same accounts, same balances", None),
+        ("erp2", "Total: $51,090.83, the same to the cent", "Verified at all 35 month-ends, plus every customer and vendor balance", (296, 632, 1366, 664)),
+        ("erp3", "QuickBooks' account structure carried over", "Parents that held their own postings get an \"(Other)\" account; duplicate names get their path", None),
+        ("erp4", "Every record keeps its QuickBooks reference", "Invoices, payments, journal entries: traceable back to the source, and safe to re-run", (296, 110, 690, 215)),
+        ("erp5", "Each finished year closed into Retained Earnings", "The way QuickBooks does it implicitly", None),
+    ]:
+        show(slide(name, cap, sub, box, label="3 · ERPNext matches"), name, 4.8 if box else 3.8, poster=name == "erp2")
+    img = card("35 month-ends · 3 fiscal years · 0.00 difference", "Verified against QuickBooks' own trial balances", FOOT)
     fade_to(img)
-    emit(img, max(4.8 if box else 3.8, say(name) + PAD))
+    emit(img, max(4, say("end") + 1.5))
 
-end = card("35 month-ends · 3 fiscal years · 0.00 difference",
-           "Next: agent tools on ERPNext, read-only by default, writes by approval, fully audited",
-           "erpnext-agent-tools · Anumatech")
-fade_to(end)
-emit(end, max(5, say("end") + 2))
+
+# Desk screenshots of the agent demo site, after the run: (shot, caption, sub, highlight box in screenshot px).
+AGENT_SHOTS = [
+    ("agent1", "The review list: date, amount, decision, confidence", "The score is computed by the server from the evidence, never by the agent", (400, 148, 1120, 708)),
+    ("agent2", "Approve or Reject on every row", "", (1182, 180, 1332, 708)),
+    ("agent3", "Approved: the proposal is applied", "Posted by the person who approved it, through ERPNext's bank reconciliation", (240, 180, 1356, 216)),
+    ("agent4", "The bank line is reconciled", "Against the journal entry the approval created", (311, 416, 1081, 492)),
+    ("agent5", "The Agent Action Log", "Every call the agent made, allowed or denied, logged inside ERPNext", (241, 136, 1358, 172)),
+]
+
+
+def agent():
+    emit(card("An agent works the bank queue", "ERPNext · read-only by default · writes only by approval · every call audited", FOOT),
+         max(4, say("agent", 0.6) + PAD))
+    # The agent demo (demo/agent-demo.sh), recorded against its own site; step 1 (creating the agent user) is skipped.
+    replay(HERE / "agent.cast.json", "erpnext-agent-tools: demo/agent-demo.sh", "1 · An agent works the bank queue",
+           [("== 2.", "Two bank statements: 13 checking lines, 3 on the Mastercard"),
+            ("== 3.", "The rules engine first: no model, every proposal scored by the server"),
+            ("== 4.", "Claude, through the MCP server, works only what the rules left"),
+            ("== 5.", "The agent's key can't write to the ledger: it can only file proposals")],
+           [("== 2.", "imp"), ("== 3.", "rules"), ("Filed 14", "rules2"), ("== 4.", "claude"),
+            ("I filed no new proposals", "claude2"), ("## Proposals from the rules engine", "claude3"),
+            ("**AP-00001**", "hold"), ("HTTP 403", "deny")],
+           start="== 2.", split_lines=True, poster=("rules2",))
+    for name, cap, sub, box in AGENT_SHOTS:
+        show(slide(name, cap, sub, box, label="2 · A person decides, in ERPNext"), name, poster=name == "agent1")
+    end = card("Rules first, AI for the rest", "A person approves every write. Every call is logged.", FOOT)
+    fade_to(end)
+    emit(end, max(4, say("close") + 1.5))
+
+
+def columns(head, rows, names):
+    """Keep only the named columns of a table."""
+    keep = [head.index(n) for n in names]
+    return [head[k] for k in keep], [[r[k] for k in keep] for r in rows]
+
+
+def evaluation():
+    """The judgment eval, v2. Tables are read from the report at render time, so every number on screen is the report's."""
+    emit(card("Which model makes the judgment calls?", "Judgment eval v2 · 1,196 cases · pre-registered · 95% intervals", FOOT),
+         max(4, say("e-title", 0.6) + PAD))
+    head, rows = md_table("How to read this report")
+    show(table("Four questions code can't settle alone", head, rows, [330, 700, 760],
+               "The rules engine decides most bank lines with no model", "What's left is these four judgments",
+               label="1 · Why", size=30), "e-why")
+    head, rows = md_table(None)
+    show(table("The cases, split before any model ran", head, rows, [400, 260, 330, 360, 400],
+               "Written by an AI agent, each with its label; a person's review is pending",
+               "Dev (about 30%) only chooses thresholds; every number reported is from test (about 70%)",
+               "2 · The cases and the run", size=34, right={1, 2, 3, 4}), "e-cases")
+    replay(REPORT.parent / "footage" / "full-run.cast.json", "erpnext-agent-tools: eval/run.py --live", "2 · The cases and the run",
+           [("Judgment eval v2:", "The full run, sped up: 4 models, every case 3 times"),
+            ("Done.", "Every call logged; the cost is from each call's own token counts")],
+           [("Judgment eval v2:", "e-run"), ("Done.", "e-spent")],
+           start="Judgment eval v2:", cap_gap=0.03, hold=1.0)
+    head, rows = md_table("What changed from v1, and did the conclusions hold?", nth=1)
+    head, rows = columns(head, rows, ["Judgment", "Model", "v1 accuracy", "v2 accuracy"])
+    perfect = [i for i, r in enumerate(rows) if r[2].startswith("100.0%")]
+    show(table("v1's 100% scores, with 95% intervals", head, rows, [380, 280, 420, 420],
+               "About 50 cases a judgment: v1's 100% scores reach down to 92% or 93%",
+               "Too imprecise to separate 93% from 100%. v2's test sets are 145 to 253 cases",
+               "3 · What v2 adds", boxes=perfect, size=23, pad=0.22, right={2, 3}), "e-ci", poster=True)
+    head, rows = md_table("Headline (test set)")
+    head, rows = columns(head, rows, ["Judgment", "Model", "Accuracy", "Precision", "Cons.", "Meets", "Confident"])
+    show(table("The scorecard, on the test set", head, rows, [300, 260, 300, 300, 300, 120, 160],
+               "The bar is v1's: accuracy, precision, consistency ≥ 95% (account choice: top-1 ≥ 90%)",
+               "Confident: the low end of every interval clears the bar too. Labels as the AI case author set them",
+               "3 · What v2 adds", size=22, pad=0.22, right={2, 3, 4}, color_col=5), "e-bar")
+    show(bullets("The verdict", [
+        "same_payee: Sonnet 5.5, 99.7% [97.7, 100.0]. Clears the bar with confidence.",
+        "The account choice: Sonnet 5.5, 99.5% [96.6, 99.9]. Clears the bar with confidence.",
+        "is_transfer: Sonnet 5.5, 100.0% [97.7, 100.0]. Meets the bar.",
+        "voucher_match: no model for now. Look-alike matches go to a person while the labels await review.",
+    ], "Sonnet for three judgments; voucher_match waits on the label review",
+        "Test set, 95% intervals in brackets, labels as the AI case author set them", "4 · The verdict"),
+        "e-verdict", poster=True)
+    show(bullets("Ruled out", [
+        "Jev, for all four: it meets the bar on none. Its precision on yes is 80.7% to 89.1%.",
+        "Opus 5.5: never significantly more accurate than Sonnet, at about 2.1 times the cost.",
+        "Haiku first, escalating to Sonnet when unsure: below Sonnet alone on every judgment, to save about $2.05 a year.",
+    ], "Speed and price don't buy back precision", "", "4 · The verdict"), "e-ruled")
+    show(bullets("What it costs", [
+        "same_payee $0.76, the account choice $0.48, is_transfer $1.01: about $2.25 a year at list price.",
+        "voucher_match costs a person's review time instead of model calls.",
+        "The whole v2 run: $12.80 at list price (Jev $0.12, Haiku $0.21, Sonnet $3.96, Opus $8.51).",
+    ], "720 calls a year per judgment: 3,600 bank lines, 20% needing a model", "", "4 · The verdict"), "e-cost")
+    end = card("Still provisional", "is_transfer needs about 75 real transfer cases to clear with confidence · every label awaits review", FOOT)
+    fade_to(end)
+    emit(end, max(4, say("e-caveat") + 1.5))
+
+
+BENCH = HERE.parent.parent / "bench"
+BENCH_REPORT = BENCH / "results" / "report.md"
+
+
+def cost():
+    """What the agent costs to run. Numbers on slides are read from bench/results/report.md at render time."""
+    emit(card("What the agent costs to run", "Haiku, Sonnet and Opus working a month of bank statements", FOOT),
+         max(4, say("c-title", 0.6) + PAD))
+    replay(BENCH / "footage" / "trial-sonnet-300.cast.json", "erpnext-agent-tools: one benchmark run", "1 · One month, end to end",
+           [("== 1.", "Every run starts from the same database and works one month of statements"),
+            ("== 4.", "The rules engine first: no model"),
+            ("== 5.", "The agent works only what the rules left"),
+            ("== 6.", "Scored against the answer every line was generated with")],
+           [("== 1.", "c-run"), ("Filed 253 proposals", "c-rules"), ("== 5.", "c-agent"), ("== 6.", "c-score"),
+            ("Cost of this month", "scorecard")],  # no line: it marks the poster frame
+           split_lines=True, poster=("scorecard",), cap_gap=0.2)
+    head, rows = md_table("The short version", report=BENCH_REPORT)
+    show(table("What the AI costs, per month", head, rows, [300, 360, 380, 380, 380],
+               "Baseline, before the fixes. At 300 lines: Haiku about $0.02 a month, Sonnet $0.19, Opus $0.83",
+               "Mean over runs, cheapest and dearest run in brackets; list prices. After the fixes, Sonnet is $0.27 (below)",
+               "2 · The bill", size=34), "c-cost")
+    show(bullets("What drives the cost", [
+        "Output tokens, 35% to 53%: thinking, each proposal's rationale, the final summary.",
+        "Cache writes, 34% to 56%: every tool result is written once. The largest are list_proposals, list_accounts "
+        "and run_rules' list of what it left.",
+        "Cache reads, 7% to 19%. The instructions resent each turn are not a cost driver.",
+    ], "Output, and the first read of large tool results", "", "2 · The bill"), "c-drivers")
+    show(bullets("Opus at low effort", [
+        "$0.83 a month, then $0.33: 61% less, at 300 lines.",
+        "31 of 31 proposals right and 51 of 51 declines, against 72 of 84 right at the default effort.",
+    ], "Same model, less thinking: cheaper, and no wrong proposals in these runs", "", "2 · The bill"), "c-effort")
+    show(bullets("Found by the benchmark: impossible matches", [
+        "At its default effort, Opus 5.5 matched customer deposits to unpaid invoices. ERPNext could only refuse "
+        "them at approval.",
+        "Fixed: the match check now asks the ledger, the way ERPNext does on approval. Opus's 8 such matches are "
+        "refused when filed: \"Sales Invoice X doesn't post to Checking, so it can't be matched to this bank line. "
+        "To record a customer payment against it, use propose_payment.\"",
+        "propose_payment records the payment against the open invoice, reconciled when a person approves it.",
+    ], "Refused when filed, with the right move instead", "", "3 · Found and fixed"), "c-match")
+    head, rows = md_table("The bank queue: no line is missed", report=BENCH_REPORT)
+    show(table("Found by the benchmark: the 500-line cap", head, rows, [330, 150, 290, 230, 170, 210, 200],
+               "Every bank line now has a stored state: no line missed at 50,000 or 200,000 lines",
+               "Before: run_rules read at most 500 lines, so at 1,000 a month the agent saw only half its queue",
+               "3 · Found and fixed", size=26, right={1, 3, 4, 5}), "c-queue")
+    head, rows = md_table("The agent with the review tools (Sonnet 5.5, 300 lines)", report=BENCH_REPORT)
+    head[0] = "Sonnet 5.5, 300 lines"
+    show(table("The review step, fixed", head, rows, [360, 100, 330, 300, 260, 290],
+               "It now reviews the engine's uncertain proposals: 6 of 6 traps flagged, against 0 of 12",
+               "$0.27 a month instead of $0.19: $0.08 more, about $0.90 a year. All 3 wrong proposals were held",
+               "3 · Found and fixed", size=26), "c-review", poster=True)
+    end = card("A few dollars a year with Sonnet", "The cost doesn't decide which model to use; accuracy does", FOOT)
+    fade_to(end)
+    emit(end, max(4, say("c-close") + 1.5))
+
+
+{"migration": migration, "agent": agent, "eval": evaluation, "cost": cost}[WHICH]()
 
 ff.stdin.close()
 ff.wait()
@@ -373,3 +654,8 @@ shutil.rmtree(TMP)
 for start, name in sorted(cues):
     print(f"{start:6.2f}  {len(LINES[name]) / 2 / SR:5.2f}s  {name}")
 print(f"{frame_count} frames, {frame_count / FPS:.1f}s -> {OUT}")
+if len(POSTER) >= 2:
+    poster = Image.new("RGB", (W, H // 2), BG)
+    for k, frame in enumerate(POSTER[:2]):
+        poster.paste(frame.convert("RGB").resize((W // 2, H // 2), Image.LANCZOS), (k * W // 2, 0))
+    poster.save(Path(OUT).with_name(Path(OUT).stem + "-poster.jpg"), quality=88)

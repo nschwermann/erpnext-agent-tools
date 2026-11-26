@@ -48,25 +48,46 @@ NO_PAUSE=1 demo/agent-demo.sh
 | Step | What happens | What to say |
 |---|---|---|
 | 1 | `eat agent provision` | The agent gets its own ERPNext user: Auditor (read-only) plus Agent, which can only file proposals. |
-| 2 | `eat bank import` a 12-line checking statement | The queue the bookkeeper would otherwise work by hand. Re-importing adds nothing. |
-| 3 | A direct journal entry with the agent's key | HTTP 403. The server enforces this, not the client. |
-| 4 | Claude Code works the queue with the `eat` MCP tools only | Match first, then payee history. Watch the yellow lines: those are proposals, not postings. It leaves the ones without evidence for a person, with the question that settles each. |
+| 2 | `eat bank import` a 13-line checking statement and a 3-line Mastercard statement | The queue the bookkeeper would otherwise work by hand. Re-importing adds nothing. |
+| 3 | `eat agent rules`, the rules engine | No model. Rules, transfers and card payments, matches, payee history. 14 scored proposals: 7 Bulk, 4 Review, 3 Hold. The card payment is paired across both statements; the car wash is held as a possible duplicate. Zoom is left over. |
+| 4 | Claude Code works what's left with the `eat` MCP tools only | It declines to guess on Zoom and says what a person needs to decide. It may also flag proposals the rules engine filed. Yellow lines would be proposals, not postings. |
+| 5 | A direct journal entry with the agent's key | HTTP 403. The server enforces this, not the client. |
 
 Then in ERPNext:
 
-1. **Agent Proposal** (`/desk/agent-proposal`): each one shows the exact lines that will post, written by the server, with the agent's rationale and confidence. Approve one from its form, or select several and approve in bulk from Actions. Approval posts as you, through ERPNext's own bank reconciliation.
+1. **Agent Proposal** (`/desk/agent-proposal`): each one shows the exact lines that will post, written by the server, with the agent's rationale and confidence. Approve or Reject from the buttons on each row, from the form, or select several and approve in bulk from Actions. Approval posts as you, through ERPNext's own bank reconciliation.
 2. **Bank Transaction**: the approved ones are now Reconciled.
 3. **Agent Action Log** (`/desk/agent-action-log`): every call the agent made, including the 403, logged by the server. Nobody can edit or delete a row.
 
-## The video
+## The videos
 
-[`docs/media/migration-demo.mp4`](../docs/media/migration-demo.mp4) is about two minutes, narrated. It's rendered from the files in `video/`: the screenshots in `shots/`, the terminal recording `migration.cast.json`, and the voice-over script [`narration.json`](video/narration.json), one line per scene.
+Four narrated videos in [`docs/media/`](../docs/media/), each with a poster image:
+
+| Video | Length | Sources |
+|---|---|---|
+| `migration-demo.mp4` | 2:03 | `shots/qbo*.jpg`, `shots/erp*.jpg`, `migration.cast.json` |
+| `agent-demo.mp4` | 1:33 | `agent.cast.json`, `shots/agent*.jpg` |
+| `eval-demo.mp4` | 1:45 | `eval/v2/footage/full-run.cast.json`, and slides drawn from `eval/v2/report.md` at render time |
+| `cost-demo.mp4` | 1:45 | `bench/footage/trial-sonnet-300.cast.json`, and slides drawn from `bench/results/report.md` at render time |
+
+They're rendered from the files in `video/`. The voice-over script is [`narration.json`](video/narration.json), one line per scene.
 
 ```sh
-uv run --no-project --with pillow python demo/video/render.py docs/media/migration-demo.mp4
+uv run --no-project --with pillow python demo/video/render.py migration docs/media/migration-demo.mp4
+uv run --no-project --with pillow python demo/video/render.py agent docs/media/agent-demo.mp4
+uv run --no-project --with pillow python demo/video/render.py eval docs/media/eval-demo.mp4    # optional 3rd argument: the eval report, default eval/v2/report.md
+uv run --no-project --with pillow python demo/video/render.py cost docs/media/cost-demo.mp4
 ```
 
-Each line is spoken once by ElevenLabs and cached in `video/voice/`, keyed by a hash of its text and voice settings, so a re-render only pays for lines you changed. A changed line needs `ELEVENLABS_API_KEY` in the environment. Scenes stretch to fit their line. In the terminal replay, each step's line is keyed to text in the recording, and the replay holds until the line has been said, so the voice never runs ahead of what's on screen. The track is normalized to -16 LUFS.
+Each render also writes `<name>-poster.jpg` next to the video.
+
+Each line is spoken once by ElevenLabs and cached in `video/voice/`, keyed by a hash of its text and voice settings, so a re-render only pays for lines you changed. A changed line needs `ELEVENLABS_API_KEY` in the environment. Scenes stretch to fit their line. In a terminal replay, each step's line is keyed to text in the recording, and the replay holds until the line has been said, so the voice never runs ahead of what's on screen. The track is normalized to -16 LUFS.
+
+The agent part is recorded against its own site, `video.localhost` in the same Docker bench, so it never touches the site you work in. [`video/agent-site.sh`](video/agent-site.sh) sets it up: the site, an nginx on :8081 for it, the migration, and a backup to return to. It uses its own `EAT_DATA_DIR`. `agent-site.sh restore` puts it back to the migrated state for another take; the script's header has the record command. Screenshots of it are taken at http://video.localhost:8081.
+
+The eval video replays the recording of the full v2 run, sped up, and the cost video replays one recorded benchmark run. Their slides are drawn from `eval/v2/report.md` and `bench/results/report.md` when the video renders, so re-render after either report is regenerated, and check the narration's numbers against it.
+
+[`eval-demo.sh`](eval-demo.sh) is a quick live demo of the v1 eval, not used by the videos: the cases, the dry run's cost quote, and a few live calls through `eval/ask.py`, which logs nothing. It needs `TYPESAFE_API_KEY` and `ANTHROPIC_API_KEY` and costs about a cent.
 
 ## Reset
 
