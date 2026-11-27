@@ -1,5 +1,6 @@
 [project]
 name = "erpnext-agent-tools"
+license = "MIT"
 version = "0.1.0"
 description = "Migrate QuickBooks Online books to ERPNext, then let agents work them safely: read-only by default, writes only by human approval, everything audited."
 readme = "README.md"
