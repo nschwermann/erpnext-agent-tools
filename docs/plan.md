@@ -239,7 +239,7 @@ On the benchmark's 300-line months (Sonnet 5.5, one run of each of the three set
 
 Reads are whitelisted methods in `agent_tools.tools`, one request per tool, so each call is one Action Log row.
 
-**Bank data in:** `eat bank import <csv> --account <ledger account>` creates Bank Transactions directly (run as a person), each with a stable `transaction_id`, so re-importing a statement adds nothing. Later: Mercury's API and Amex CSVs.
+**Bank data in:** `eat bank import <csv> --account <ledger account>` creates Bank Transactions directly (run as a person), each with a stable `transaction_id`, so re-importing a statement adds nothing. Later: bank feeds through Plaid.
 
 ## Phases
 | Phase | What |
