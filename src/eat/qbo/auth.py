@@ -24,7 +24,6 @@ import requests
 from .client import OAUTH_TOKEN_URL, OP_ITEM, OP_VAULT, TIMEOUT, QuickBooksAuthError
 
 AUTH_URL = "https://appcenter.intuit.com/connect/oauth2"
-REDIRECT_URI = os.environ.get("EAT_QBO_REDIRECT_URI")
 SCOPES = "com.intuit.quickbooks.accounting"
 APP_ITEM = os.environ.get("EAT_QBO_APP_ITEM", "claude_code_assist_production")
 
@@ -38,6 +37,15 @@ def _read(item: str, name: str) -> Optional[str]:
     return r.stdout.strip() if r.returncode == 0 else None
 
 
+def redirect_uri() -> str:
+    """The OAuth redirect registered on your Intuit app. Required: there is no default, because Intuit only
+    redirects to a URL listed on the app, so a default could only fail or send codes to someone else's server."""
+    uri = os.environ.get("EAT_QBO_REDIRECT_URI", "").strip()
+    if not uri:
+        raise QuickBooksAuthError("set EAT_QBO_REDIRECT_URI to a redirect URL registered on your Intuit app")
+    return uri
+
+
 def app_keys() -> tuple[str, str]:
     """Client id/secret from the target item if it holds them, else from the app item."""
     for item in (OP_ITEM, APP_ITEM):
@@ -49,10 +57,11 @@ def app_keys() -> tuple[str, str]:
 
 def auth_url() -> dict:
     client_id, _ = app_keys()
+    uri = redirect_uri()
     state = secrets.token_urlsafe(32)
     q = urllib.parse.urlencode({"client_id": client_id, "response_type": "code", "scope": SCOPES,
-                                "redirect_uri": REDIRECT_URI, "state": state})
-    return {"auth_url": f"{AUTH_URL}?{q}", "state": state, "redirect_uri": REDIRECT_URI}
+                                "redirect_uri": uri, "state": state})
+    return {"auth_url": f"{AUTH_URL}?{q}", "state": state, "redirect_uri": uri}
 
 
 def exchange(code: str, realm_id: str, state: str, returned_state: str, environment: str) -> dict:
@@ -60,7 +69,7 @@ def exchange(code: str, realm_id: str, state: str, returned_state: str, environm
         raise QuickBooksAuthError("OAuth state mismatch (possible CSRF); aborting")
     client_id, client_secret = app_keys()
     r = requests.post(OAUTH_TOKEN_URL, auth=(client_id, client_secret), timeout=TIMEOUT,
-                      data={"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT_URI},
+                      data={"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri()},
                       headers={"Accept": "application/json"})
     if not r.ok:
         raise QuickBooksAuthError(f"Code exchange failed: {r.status_code} {r.text[:300]}")
