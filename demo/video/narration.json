@@ -3,7 +3,13 @@
     "name": "Eric",
     "voice_id": "cjVigY5qzO86Huf0OWal",
     "model_id": "eleven_multilingual_v2",
-    "voice_settings": {"stability": 0.5, "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": true, "speed": 1.06}
+    "voice_settings": {
+      "stability": 0.5,
+      "similarity_boost": 0.75,
+      "style": 0.0,
+      "use_speaker_boost": true,
+      "speed": 1.06
+    }
   },
   "lines": {
     "title": "QuickBooks Online to ERPNext. The full history, verified to the cent.",
@@ -61,6 +67,28 @@
     "c-match": "The benchmark also found real bugs. Opus matched customer deposits to unpaid invoices, which ERPNext could only refuse at approval. Now all eight are refused when filed, with a pointer to the new tool that records the payment.",
     "c-queue": "It found the five-hundred-line cap: at a thousand lines a month, the agent saw only half its queue. Now every bank line has a stored state, and at two hundred thousand lines, not one was missed.",
     "c-review": "And the agent now reviews the engine's uncertain proposals. Before, it flagged none of twelve word-collision traps. Now it flags six of six, for about eight cents more a month.",
-    "c-close": "At small-business volume, the bill is a few dollars a year with Sonnet. The cost doesn't decide which model to use; accuracy does."
+    "c-close": "At small-business volume, the bill is a few dollars a year with Sonnet. The cost doesn't decide which model to use; accuracy does.",
+    "f-intro1": "Businesses are leaving QuickBooks for ERPNext, an open-source ERP they can run themselves. Their data stays theirs, and AI agents aren't boxed in by a walled garden.",
+    "f-intro2": "This project does two things. It moves a QuickBooks company to ERPNext with its full history, proven to the cent. Then it lets an AI agent work the books, without ever being able to write to them on its own.",
+    "f-flow": "Frappe's own assistant, Flow, acts with the full permissions of the person chatting, and keeps its AI key on the server. Here, the agent is its own read-only user, and ERPNext holds no AI key at all. A breached server has none to steal.",
+    "f-m1": "Four questions are left that rules can't settle alone. Is this the same payee? Which account fits a new one? Is this a transfer? Does this voucher match? So which model should answer them?",
+    "f-m2a": "So we wrote a model eval.",
+    "f-m2": "Eleven hundred ninety-six cases, with the method and the pass bar written down before any model ran. Four models answer every case three times, and every score carries a ninety-five percent confidence interval.",
+    "f-m3": "Sonnet answers three of the four. Same payee, ninety-nine point seven percent. The account choice, ninety-nine point eight. Transfers, a hundred percent.",
+    "f-m4": "Jev's precision was too low to trust its yes. Opus was never significantly better than Sonnet, at about twice the price. And Haiku first, escalating to Sonnet, scored lower, to save about two dollars a year.",
+    "f-m5": "On voucher matches, no model reached ninety-five percent precision, and a wrong match posts to the books. So look-alike matches go to a person. The other three judgments cost about two dollars and a quarter a year.",
+    "f-b1": "What does the agent cost to run? Each benchmark run works one month of synthetic statements, end to end, and every line was generated with its answer.",
+    "f-b2": "The rules engine files eighty-six to eighty-eight percent of the lines, with no model. The agent works the rest. At three hundred lines a month, Sonnet costs about twenty-seven cents a month. About three dollars a year.",
+    "f-b3": "The benchmark also found real bugs. Each one was fixed, and measured again.",
+    "f-b4": "Matches that ERPNext couldn't reconcile are now refused when they're filed, with a tool that records the payment instead.",
+    "f-b5": "Every bank line now has a stored state. At two hundred thousand lines, not one was missed.",
+    "f-b6": "And the agent now reviews the rules engine's uncertain work. It flagged all six planted word-collision traps, where before it caught none.",
+    "f-z1": "A migration verified to the cent, an agent that can't write without a person, and a measurement behind every choice."
+  },
+  "joined": {
+    "f-m2": [
+      "f-m2a",
+      "f-m2"
+    ]
   }
 }

@@ -61,18 +61,20 @@ Then in ERPNext:
 
 ## The videos
 
-Four narrated videos in [`docs/media/`](../docs/media/), each with a poster image:
+The published video is [on YouTube](https://youtu.be/cfwKiii5rdk) (6:27): `full`, seven chapters from [`video/script.md`](video/script.md), reusing the four scenes below. Only `migration-demo.mp4` is committed; the others render locally into [`docs/media/`](../docs/media/), each with a poster image.
 
 | Video | Length | Sources |
 |---|---|---|
+| `full-demo.mp4` | 6:27 | the four scenes below, chapter cards and slides; also writes `full-demo-chapters.txt` for YouTube |
 | `migration-demo.mp4` | 2:03 | `shots/qbo*.jpg`, `shots/erp*.jpg`, `migration.cast.json` |
 | `agent-demo.mp4` | 1:33 | `agent.cast.json`, `shots/agent*.jpg` |
 | `eval-demo.mp4` | 1:45 | `eval/v2/footage/full-run.cast.json`, and slides drawn from `eval/v2/report.md` at render time |
 | `cost-demo.mp4` | 1:45 | `bench/footage/trial-sonnet-300.cast.json`, and slides drawn from `bench/results/report.md` at render time |
 
-They're rendered from the files in `video/`. The voice-over script is [`narration.json`](video/narration.json), one line per scene.
+They're rendered from the files in `video/`. The voice-over script is [`narration.json`](video/narration.json), one line per scene; `joined` plays several lines back to back as one, so a lead-in can go in front of a take without voicing it again.
 
 ```sh
+uv run --no-project --with pillow python demo/video/render.py full docs/media/full-demo.mp4
 uv run --no-project --with pillow python demo/video/render.py migration docs/media/migration-demo.mp4
 uv run --no-project --with pillow python demo/video/render.py agent docs/media/agent-demo.mp4
 uv run --no-project --with pillow python demo/video/render.py eval docs/media/eval-demo.mp4    # optional 3rd argument: the eval report, default eval/v2/report.md

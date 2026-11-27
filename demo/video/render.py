@@ -2,11 +2,12 @@
   migration: title, QBO screenshots, the replayed terminal, ERPNext screenshots;
   agent: the replayed agent demo, then ERPNext screenshots of the review;
   eval: slides drawn from eval/v2/report.md, and the replayed v2 run;
-  cost: the replayed benchmark run, and slides drawn from bench/results/report.md.
+  cost: the replayed benchmark run, and slides drawn from bench/results/report.md;
+  full: the one video for the README and YouTube, seven chapters from demo/video/script.md, reusing the scenes above.
 
 Frames are drawn with Pillow and piped to ffmpeg as raw RGB, so nothing piles up on disk.
 Usage (from the repo root):
-  uv run --no-project --with pillow python demo/video/render.py <migration|agent|eval|cost> docs/media/<name>-demo.mp4
+  uv run --no-project --with pillow python demo/video/render.py <migration|agent|eval|cost|full> docs/media/<name>-demo.mp4
 The eval video takes an optional third argument, the report.md to draw its slides from.
 
 Inputs, next to this file: shots/*.jpg (1400x763 browser screenshots), the terminal recordings made with record.py
@@ -37,7 +38,7 @@ from PIL import Image, ImageDraw, ImageFont
 W, H, FPS = 1920, 1080, 30
 HERE = Path(__file__).resolve().parent
 D = HERE / "shots"
-VIDEOS = ("migration", "agent", "eval", "cost")
+VIDEOS = ("migration", "agent", "eval", "cost", "full")
 if len(sys.argv) not in (3, 4) or sys.argv[1] not in VIDEOS:
     sys.exit(f"usage: render.py {{{'|'.join(VIDEOS)}}} <out.mp4> [eval report.md, default eval/v2/report.md]")
 WHICH, OUT = sys.argv[1], sys.argv[2]
@@ -91,6 +92,10 @@ def pcm(path):
 
 NARRATION = json.load(open(HERE / "narration.json"))
 LINES = {name: pcm(clip(name, text, NARRATION["voice"])) for name, text in NARRATION["lines"].items()}
+# A line voiced in parts plays them back to back, a sentence pause apart, as one line: a lead-in can be
+# added in front of a take without voicing the take again.
+for name, parts in NARRATION.get("joined", {}).items():
+    LINES[name] = (b"\0\0" * int(SR * 0.3)).join(LINES[part] for part in parts)
 cues: list[tuple[float, str]] = []  # (start second, line name)
 
 
@@ -285,14 +290,14 @@ class Term:
         return img
 
 
-def replay(cast_path, title, label, captions, lines, start=None, split_lines=False, poster=(), cap_gap=0.4, hold=1.5):
+def replay(cast_path, title, label, captions, lines, start=None, split_lines=False, poster=(), cap_gap=0.4, hold=1.5, stop=None):
     """Replay the cast with idle gaps capped. A chunk holding a step marker or a cue's text waits until the
     line before it has been said, so the voice never runs ahead of (or behind) the step on screen.
     captions: (marker, caption) pairs; lines: (text, line name) pairs, each line starting when the first chunk
     containing its text is shown; a name with no line in narration.json only holds the replay until the line
     before it ends. start: skip the cast up to the first chunk containing this text. split_lines: feed each
     output line as its own chunk, so a long burst of output can be held partway through. poster: line names
-    whose screen goes into the poster."""
+    whose screen goes into the poster. stop: end the replay before the first chunk containing this text."""
     global frame_count
     events = json.load(open(cast_path))
     if start:
@@ -307,6 +312,8 @@ def replay(cast_path, title, label, captions, lines, start=None, split_lines=Fal
         events = [(et, part) for et, line in split + ([(events[-1][0], buf)] if buf else [])
                   for part in (["\r\n".join(textwrap.wrap(line.rstrip("\r\n"), COLS - 1)) + "\r\n"]
                                if len(line) > COLS and "\x1b" not in line else [line])]
+    if stop:
+        events = events[:next(k for k, (_, chunk) in enumerate(events) if stop in chunk)]
     term = Term(title, label)
     timeline, t, prev = [], 0.0, events[0][0] if start else 0.0
     for et, chunk in events:
@@ -445,9 +452,12 @@ def show(img, line, least=3.2, poster=False):
     emit(img, max(least, say(line) + PAD))
 
 
-def migration():
-    emit(card("QuickBooks Online  →  ERPNext", "Full-history migration, verified to the cent", FOOT),
-         max(4, say("title", 0.6) + PAD))
+def migration(chapter=None):
+    """chapter: in the full video, one label for every scene, and the chapter card says the title line instead."""
+    lab = (lambda default: chapter) if chapter else (lambda default: default)
+    if not chapter:
+        emit(card("QuickBooks Online  →  ERPNext", "Full-history migration, verified to the cent", FOOT),
+             max(4, say("title", 0.6) + PAD))
     for name, cap, sub, box in [
         ("qbo1", "A QuickBooks Online company (Intuit sandbox)", "Intuit's sample data plus two years of seeded history: Jan 2024 to Nov 2026", None),
         ("qbo2", "Its chart of accounts, with sub-accounts", "90 accounts: banks, cards, A/R, A/P, income, expenses, equity", None),
@@ -455,8 +465,8 @@ def migration():
         ("qbo4", "QuickBooks' trial balance as of Nov 24, 2026", "", None),
         ("qbo5", "Total: $51,090.83", "This is the number ERPNext has to match, account by account", (366, 694, 1086, 720)),
     ]:
-        show(slide(name, cap, sub, box, label="1 · The QuickBooks company"), name, 4.5 if box else 3.8, poster=name == "qbo5")
-    replay(HERE / "migration.cast.json", "erpnext-agent-tools: demo/migrate-demo.sh", "2 · The migration",
+        show(slide(name, cap, sub, box, label=lab("1 · The QuickBooks company")), name, 4.5 if box else 3.8, poster=name == "qbo5")
+    replay(HERE / "migration.cast.json", "erpnext-agent-tools: demo/migrate-demo.sh", lab("2 · The migration"),
            [("== 0.", "Start from an empty ERPNext site"), ("== 1.", "Snapshot QuickBooks: read-only, every record, monthly trial balances"),
             ("== 2.", "Plan: a reviewable dry run, nothing written yet"), ("== 3.", "Apply: 512 documents in about 25 seconds"),
             ("== 4.", "Verify against QuickBooks' own trial balances, every month-end"), ("== 5.", "Run it again: nothing is created twice")],
@@ -470,7 +480,7 @@ def migration():
         ("erp4", "Every record keeps its QuickBooks reference", "Invoices, payments, journal entries: traceable back to the source, and safe to re-run", (296, 110, 690, 215)),
         ("erp5", "Each finished year closed into Retained Earnings", "The way QuickBooks does it implicitly", None),
     ]:
-        show(slide(name, cap, sub, box, label="3 · ERPNext matches"), name, 4.8 if box else 3.8, poster=name == "erp2")
+        show(slide(name, cap, sub, box, label=lab("3 · ERPNext matches")), name, 4.8 if box else 3.8, poster=name == "erp2")
     img = card("35 month-ends · 3 fiscal years · 0.00 difference", "Verified against QuickBooks' own trial balances", FOOT)
     fade_to(img)
     emit(img, max(4, say("end") + 1.5))
@@ -621,7 +631,152 @@ def cost():
     emit(end, max(4, say("c-close") + 1.5))
 
 
-{"migration": migration, "agent": agent, "eval": evaluation, "cost": cost}[WHICH]()
+# -- the full video: seven chapters, narrated from demo/video/script.md ----------------
+
+CHAPTERS: list[tuple[float, str]] = []  # (start second, title): written next to the video for YouTube
+EVAL_REPORT = HERE.parent.parent / "eval" / "v2" / "report.md"
+
+
+def chapter(n, title, subtitle, line=None):
+    """A chapter's title card. It says the chapter's first line when given one, else holds briefly in silence."""
+    CHAPTERS.append((frame_count / FPS, title))
+    img = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, W, 8], fill=ACCENT)
+    centered(d, 330, f"CHAPTER {n}", F_SMALL, ACCENT)
+    centered(d, 400, title, F_TITLE, WHITE)
+    centered(d, 520, subtitle, F_SUB, MUTED)
+    centered(d, H - 110, FOOT, F_SMALL, MUTED)
+    fade_to(img)
+    emit(img, max(2.4, say(line, 0.3) + PAD) if line else 2.4)
+
+
+def verdict_lines():
+    """The Verdict's three Sonnet picks, as the report states them: (judgment, accuracy with its interval)."""
+    text = EVAL_REPORT.read_text(encoding="utf-8")
+    text = text[text.index("## Verdict"):]
+    picks = re.findall(r"^- \*\*(same_payee|The account choice|is_transfer): Sonnet 5\.5\.\*\* ([\d.]+% \[[\d., ]+\])", text, re.M)
+    assert len(picks) == 3, picks
+    vm = re.search(r"\*\*voucher_match: no model.*?scores ([\d.]+%) \[[\d., ]+\], precision ([\d.]+%)", text)
+    jev = re.search(r"same_payee ([\d.]+)%, is_transfer ([\d.]+)%, voucher_match ([\d.]+)%", text)
+    assert vm and jev
+    return picks, vm.groups(), sorted(float(x) for x in jev.groups())
+
+
+def full():
+    global POSTER
+    lab = lambda n, t: f"{n} · {t}"
+    # 1. The problem
+    CHAPTERS.append((0.0, "The problem"))
+    emit(card("QuickBooks Online  →  ERPNext", "With an AI agent that can't write to the books on its own", FOOT),
+         max(4, say("f-intro1", 0.6) + PAD))
+    show(bullets("This project does two things", [
+        "Moves a QuickBooks company to ERPNext with its full history, proven to the cent.",
+        "Lets an AI agent work the books, without ever being able to write to them on its own.",
+    ], "erpnext-agent-tools", "Open source, on ERPNext v16", lab(1, "The problem")), "f-intro2")
+
+    # 2. The migration (the migration video's scenes and lines, unchanged)
+    chapter(2, "The migration", "Full history, verified to the cent", "title")
+    migration(chapter=lab(2, "The migration"))
+    POSTER = POSTER[1:2]  # keep the ERPNext total; the review list joins it below
+
+    # 3. Rules first, AI for the rest (the agent demo, up to the 403)
+    chapter(3, "Rules first, AI for the rest", "The rules engine files most lines; Claude works the rest", "agent")
+    replay(HERE / "agent.cast.json", "erpnext-agent-tools: demo/agent-demo.sh", lab(3, "Rules first, AI for the rest"),
+           [("== 2.", "Two bank statements: 13 checking lines, 3 on the Mastercard"),
+            ("== 3.", "The rules engine first: no model, every proposal scored by the server"),
+            ("== 4.", "Claude, through the MCP server, works only what the rules left")],
+           [("== 2.", "imp"), ("== 3.", "rules"), ("Filed 14", "rules2"), ("== 4.", "claude"),
+            ("I filed no new proposals", "claude2"), ("## Proposals from the rules engine", "claude3"),
+            ("**AP-00001**", "hold")],
+           start="== 2.", split_lines=True, stop="== 5.")
+
+    # 4. The safety model
+    chapter(4, "The safety model", "Read-only agent · a person approves · every call audited")
+    replay(HERE / "agent.cast.json", "erpnext-agent-tools: demo/agent-demo.sh", lab(4, "The safety model"),
+           [("== 5.", "The agent's key can't write to the ledger: it can only file proposals")],
+           [("HTTP 403", "deny")], start="== 5.", split_lines=True)
+    for name, cap, sub, box in AGENT_SHOTS:
+        show(slide(name, cap, sub, box, label=lab(4, "The safety model")), name, poster=name == "agent1")
+    show(table("Compared with Frappe's built-in assistant, Flow", ["", "Frappe Flow", "erpnext-agent-tools"], [
+        ["Who the agent is", "The person chatting, with all their permissions", "Its own user, read-only; a direct write gets a 403"],
+        ["How a write is approved", "The same person confirms it in the chat", "A Proposal no one can edit, approved in Desk by an Agent Approver"],
+        ["Where the AI key lives", "In ERPNext, on the server", "With the agent's client; ERPNext holds none"],
+    ], [380, 640, 760], "A breached ERP server has no AI key to steal",
+        "Flow keeps its key encrypted, but the decryption key sits in the same site's config", lab(4, "The safety model"),
+        size=30), "f-flow")
+
+    # 5. Choosing the model
+    chapter(5, "Choosing the model", "1,196 cases · a method fixed before any model ran · 95% intervals")
+    head, rows = md_table("How to read this report", report=EVAL_REPORT)
+    show(table("Four questions the rules can't settle alone", head, rows, [330, 700, 760],
+               "The rules engine decides most bank lines with no model", "Which model, if any, should answer these?",
+               lab(5, "Choosing the model"), size=30), "f-m1")
+    replay(EVAL_REPORT.parent / "footage" / "full-run.cast.json", "erpnext-agent-tools: eval/run.py --live",
+           lab(5, "Choosing the model"),
+           # The live table redraws its header in every chunk, so a caption keyed to it would hold the replay
+           # until the line ends; the line plays over the run instead, and the run is paced to about its length.
+           [("\0", "Four models, every case three times (sped up)")],
+           [("Judgment eval v2:", "f-m2")], start="Judgment eval v2:", cap_gap=0.02, hold=1.0)
+    picks, (vm_acc, vm_prec), jev = verdict_lines()
+    names = {"same_payee": "Same payee", "The account choice": "The account choice", "is_transfer": "Transfers"}
+    show(bullets("Sonnet 5.5 makes three of the four calls", [f"{names[j]}: {acc}" for j, acc in picks],
+                 "Test set, 95% intervals in brackets", "Each meets the bar: accuracy, precision and consistency of 95% or more (account choice: 90%)",
+                 lab(5, "Choosing the model")), "f-m3", poster=True)
+    show(bullets("Ruled out, and why", [
+        f"Jev: its precision on yes, {jev[0]:.1f}% to {jev[-1]:.1f}%, is too low for a veto or a match.",
+        "Opus 5.5: never significantly more accurate than Sonnet, at about twice the cost.",
+        "Haiku first, escalating to Sonnet: below Sonnet alone on every judgment, to save about $2 a year.",
+    ], "Speed and price don't buy back precision", "", lab(5, "Choosing the model")), "f-m4")
+    show(bullets("Voucher matches go to a person", [
+        f"No model reached 95% precision. The best, Sonnet 5.5, scored {vm_prec}.",
+        "A wrong match posts to the books, so look-alike matches go to a person.",
+        "The other three judgments: about $2.25 a year at list price.",
+    ], "By design: the agent proposes, a person decides the look-alikes", "", lab(5, "Choosing the model")), "f-m5")
+
+    # 6. Scale and cost
+    chapter(6, "Scale and cost", "Synthetic months, every line generated with its answer")
+    replay(BENCH / "footage" / "trial-sonnet-300.cast.json", "erpnext-agent-tools: one benchmark run", lab(6, "Scale and cost"),
+           [("== 1.", "Every run starts from the same database and works one month of statements"),
+            ("== 4.", "The rules engine first: no model")],
+           [("== 1.", "f-b1")], split_lines=True, cap_gap=0.2, stop="== 5.")
+    show(bullets("One month, 300 lines", [
+        "The rules engine files 86% to 88% of the lines, with no model.",
+        "The agent works the 35 to 40 lines that are left.",
+        "Sonnet 5.5: about $0.27 a month, or about $3 a year.",
+    ], "Measured after the fixes below; list prices", "", lab(6, "Scale and cost")), "f-b2")
+    show(bullets("Found by the benchmark, then fixed", [
+        "Matches ERPNext couldn't reconcile: now refused when they're filed.",
+        "A 500-line cap on the queue: every bank line now has a stored state.",
+        "A review step that caught none of the traps: it now flags all six.",
+    ], "Each one fixed, then measured again", "", lab(6, "Scale and cost")), "f-b3")
+    show(bullets("Matches ERPNext couldn't reconcile", [
+        "The match check now asks the ledger, the way ERPNext does when a match is approved.",
+        "Opus 5.5's 8 impossible matches are refused when filed, with a pointer to the right tool.",
+        "propose_payment records the payment against the open invoice, reconciled when a person approves it.",
+    ], "Refused when filed, with the right move instead", "", lab(6, "Scale and cost")), "f-b4")
+    head, rows = md_table("The bank queue: no line is missed", report=BENCH_REPORT)
+    show(table("No bank line is missed", head, rows, [330, 150, 290, 230, 170, 210, 200],
+               "Every bank line has a stored state: none missed at 50,000 or 200,000 lines",
+               "Measured with the rules engine alone, on a scratch site", lab(6, "Scale and cost"),
+               size=26, right={1, 3, 4, 5}), "f-b5")
+    head, rows = md_table("The agent with the review tools (Sonnet 5.5, 300 lines)", report=BENCH_REPORT)
+    head[0] = "Sonnet 5.5, 300 lines"
+    head, rows = columns(head, rows, [head[0], "Runs", "Right / wrong proposals", "Word-collision traps flagged"])
+    show(table("The agent reviews the rules engine's work", head, rows, [420, 140, 420, 420],
+               "6 of 6 planted word-collision traps flagged, where before it caught none",
+               "Its concerns only lower a proposal's tier; a person still approves or rejects", lab(6, "Scale and cost"),
+               size=30), "f-b6")
+
+    # 7. Close
+    chapter(7, "Close", "Your books, in your own ERP")
+    show(card("Verified to the cent · approved by a person", "A measurement behind every choice", FOOT), "f-z1", 4)
+    end = card("Rules first, AI for the rest", "A person approves every write. Every call is logged.", FOOT)
+    fade_to(end)
+    emit(end, max(4, say("close") + 1.5))
+
+
+{"migration": migration, "agent": agent, "eval": evaluation, "cost": cost, "full": full}[WHICH]()
 
 ff.stdin.close()
 ff.wait()
@@ -654,6 +809,11 @@ shutil.rmtree(TMP)
 for start, name in sorted(cues):
     print(f"{start:6.2f}  {len(LINES[name]) / 2 / SR:5.2f}s  {name}")
 print(f"{frame_count} frames, {frame_count / FPS:.1f}s -> {OUT}")
+if CHAPTERS:
+    stamp = lambda t: f"{int(t // 60)}:{int(t % 60):02d}"
+    Path(OUT).with_name(Path(OUT).stem + "-chapters.txt").write_text(
+        "".join(f"{stamp(t)} {title}\n" for t, title in CHAPTERS))
+    print("".join(f"  {stamp(t)} {title}\n" for t, title in CHAPTERS), end="")
 if len(POSTER) >= 2:
     poster = Image.new("RGB", (W, H // 2), BG)
     for k, frame in enumerate(POSTER[:2]):
