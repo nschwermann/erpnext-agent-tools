@@ -253,3 +253,7 @@ The unit tests run on a small synthetic company built to contain every edge case
 | `eval/` | The judgment eval: cases, runner, raw answers, reports |
 | `bench/` | The agent-loop benchmark: synthetic statements with answers, the trial pipeline, raw runs and the report |
 | `docs/plan.md` | The design |
+
+## License
+
+[MIT](LICENSE). ERPNext itself is GPL-3.0; the `agent_tools` app runs inside it and imports its code, so a distributed copy of ERPNext with the app installed falls under ERPNext's license as a whole.
