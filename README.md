@@ -100,6 +100,7 @@ Requires Docker, [uv](https://docs.astral.sh/uv/), a QuickBooks Online company (
 ```sh
 docker compose -f docker/compose.yml up -d --build      # ERPNext v16 at http://localhost:8080
 uv sync
+export EAT_QBO_REDIRECT_URI=https://<your-callback>      # a redirect URL registered on your Intuit app
 uv run eat qbo auth-url                                 # then `eat qbo exchange ...` after consent
 export EAT_ERP_USER=Administrator EAT_ERP_PASSWORD=admin
 uv run eat migrate extract && uv run eat migrate plan    # review the plan before applying
@@ -111,7 +112,7 @@ Or run the whole demo with `demo/migrate-demo.sh` (see [`demo/README.md`](demo/R
 ## Tests
 
 ```sh
-uv run pytest                    # 121 unit tests, under a second, no network
+uv run pytest                    # 124 unit tests, under a second, no network
 uv run pytest -m integration     # against the local ERPNext: the agent safety model, then both migrations, verified
 EAT_ERP_URL=http://127.0.0.1:8082 uv run pytest -m integration tests/integration/test_bank_queue_live.py   # the bank queue, on a scratch site
 ```
