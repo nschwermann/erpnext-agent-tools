@@ -1,0 +1,7 @@
+0:00 The problem
+0:22 The migration
+2:25 Rules first, AI for the rest
+3:19 The safety model
+4:14 Choosing the model
+5:18 Scale and cost
+6:11 Close

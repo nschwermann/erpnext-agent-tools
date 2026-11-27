@@ -22,7 +22,7 @@ There are two versions. **v2 supersedes v1**, and v1 is kept unchanged so its nu
 
 | File | What it does |
 |---|---|
-| `build_cases.py` | Writes the cases: `cases/*.jsonl` for v1, or `v2/cases/*.jsonl` with `--version v2`. Every label was set by construction by the case author, a Claude subagent, when the case was written, before any scored model saw it. No label comes from a scored model's answer, and none has been reviewed by a person yet; v2's review is pending in `v2/label_review.md`. Cases marked `debatable` are scored separately. |
+| `build_cases.py` | Writes the cases: `cases/*.jsonl` for v1, or `v2/cases/*.jsonl` with `--version v2`. Every label was set by construction by the case author, a Claude subagent, when the case was written, before any scored model saw it. No label comes from a scored model's answer. v2's flagged cases and a random audit sample were adjudicated in `v2/label_review.md` by a Claude agent, not a person. Cases marked `debatable` are scored separately. |
 | `cases_v2.py` | The v2 case spec: parties, the wrappers banks print around them, the look-alikes, the three companies' account lists and the is_transfer rule, the account lines, and the debatable cases. |
 | `run.py` | Asks each model every case 3 times and logs each call (answer, probability, tokens, cost, latency) to `results/raw/<model>.jsonl` (v1) or `v2/raw/<model>.jsonl` (v2). It resumes where it stopped. `--dry-run` quotes the cost; `--max-usd` caps a model's spend. |
 | `report.py` | Scores the logs. v1 writes `results/report.md`; with `--version v2` it runs `report_v2.py`, which reuses v1's scoring and adds the split, intervals, significance and label review. |
