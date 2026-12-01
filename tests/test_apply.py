@@ -84,3 +84,28 @@ def test_account_named_like_an_erpnext_root_gets_a_suffix(run):
     Applier(erp, run, log=lambda m: None).apply()
     expenses = next(a for a in erp.all("Account") if a.get("qbo_ref") == "Account:14")
     assert expenses["name"] == "Expenses (QBO) - MC"
+
+
+def test_each_target_site_has_its_own_journal(run):
+    scratch, production = FakeERP(), FakeERP()
+    scratch.url, production.url = "http://localhost:18080", "https://erp.example.com"
+    Applier(scratch, run, log=lambda m: None).apply()
+    stats = Applier(production, run, log=lambda m: None).apply()
+    assert stats["skipped"] == 0 and counts(production) == counts(scratch)
+    assert (run / "journal-localhost_18080.json").exists() and (run / "journal-erp.example.com.json").exists()
+
+
+def test_company_can_be_renamed(snap):
+    renamed = planmod.build(snap, company_name="Anumatech", abbr="ANU")
+    company = next(op for op in renamed.ops if op.key == "Company")
+    assert renamed.company == "Anumatech" and renamed.abbr == "ANU"
+    assert company.doc["args"]["company_name"] == "Anumatech" and company.doc["args"]["company_abbr"] == "ANU"
+
+
+def test_a_partial_setup_without_a_country_is_cleared_first(run):
+    erp = FakeERP()
+    erp.installed[0]["is_setup_complete"] = 1  # Frappe's part marked done, no country saved
+    logs = []
+    stats = Applier(erp, run, log=logs.append).apply()
+    assert stats["failed"] == 0
+    assert any("cleared a partial setup flag for frappe" in m for m in logs)

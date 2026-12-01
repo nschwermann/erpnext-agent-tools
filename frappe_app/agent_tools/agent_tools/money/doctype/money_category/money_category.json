@@ -1,0 +1,88 @@
+{
+ "actions": [],
+ "creation": "2026-11-29 23:00:00",
+ "modified": "2026-11-30 01:00:00",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Money",
+ "name": "Money Category",
+ "field_order": [
+  "category_name",
+  "category_group",
+  "kind",
+  "cb_1",
+  "share_with_accountant",
+  "hidden",
+  "plaid_categories"
+ ],
+ "fields": [
+  {
+   "fieldname": "category_name",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "label": "Category"
+  },
+  {
+   "fieldname": "category_group",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Group"
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "options": "Spending\nBill\nFund\nIncome\nTransfer",
+   "default": "Spending",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Spending: day to day. Bill: a fixed amount that comes due. Fund: saved up month to month and spent now and then (rolls over). Income. Transfer: money moving between your own accounts, never spending.",
+   "label": "Kind"
+  },
+  {
+   "fieldname": "cb_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "share_with_accountant",
+   "fieldtype": "Check",
+   "label": "Accountant Sees These",
+   "description": "Lines in this category show in the Owner Activity report your accountant reads: income for your taxes, and money between you and the business. Nothing else of Money is visible to them."
+  },
+  {
+   "fieldname": "hidden",
+   "fieldtype": "Check",
+   "description": "Kept for past transactions, not offered for new ones",
+   "label": "Hidden"
+  },
+  {
+   "fieldname": "plaid_categories",
+   "fieldtype": "Small Text",
+   "description": "Plaid's categories that suggest this one, one per line, matched by prefix (e.g. FOOD_AND_DRINK_GROCERIES)",
+   "label": "Plaid Categories"
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "category_group",
+ "sort_order": "ASC",
+ "permissions": [
+  {
+   "role": "Personal Finance",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "autoname": "field:category_name",
+ "naming_rule": "By fieldname",
+ "description": "A category for personal spending and income.",
+ "title_field": "category_name"
+}

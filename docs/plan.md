@@ -180,11 +180,37 @@ It is not part of ERPNext. It's a thin adapter. Each MCP tool is one call to a w
 ### Credentials today: a static API key (development only)
 1. **An admin provisions the agent once.** An admin runs `eat agent provision`, logged in with their own admin credentials. It calls `agent_tools.api.provision_agent`, which only a System Manager can run. That method:
    - creates a dedicated user holding only Auditor and Agent, and refuses a user that has any other role;
-   - generates an API key and secret with Frappe's own `generate_keys`.
+   - generates an API key and secret with Frappe's own `generate_keys`;
+   - with `--company`, limits the agent to that one company (see [Company scope](#company-scope)).
 2. **The key is saved for the MCP server.** The CLI writes the key and secret to `$EAT_DATA_DIR/agent.json`, mode 0600. Alternatively, set `EAT_AGENT_API_KEY` and `EAT_AGENT_API_SECRET` in the environment.
 3. **The MCP server sends it on every request.** `eat mcp` sends `Authorization: token key:secret` with each call.
 
 Running provision again rotates the secret, and disabling the user revokes it. Frappe API keys don't expire, and the key sits on the machine running the client. That's acceptable for local development and the demo, and not for production.
+
+### Company scope
+A site can hold more than one company, such as a business and its owner's personal books. `eat agent provision --company <name>` gives the agent one Company User Permission, applied to every doctype, so it sees only that company. On a site with more than one company, `--company` is required (unless the agent user already has a company limit), so an agent never gets every company by default. Frappe enforces User Permissions in `frappe.get_list`. It doesn't enforce them in raw SQL, `get_all` or `get_value`, which the tools use for speed, so `agent_tools/scope.py` checks the caller's companies there too:
+- **Reads:** the bank queue (`needs_person`, `queue_health`, `run_rules`), `review_queue` and `list_proposals` filter to the caller's companies. `match_candidates`, `trial_balance` and `similar_history` refuse a line or company outside it with a 403. `similar_history` needs `company` only when the caller sees more than one.
+- **Writes:** filing a proposal, or flagging one, in another company is refused with a 403, checked after the payload has set the proposal's company and lines.
+- **Unchanged:** a user with no Company User Permission sees every company, as before. The background sweep runs as the rules-engine user, which sees every company.
+
+`whoami` returns the caller's companies and the site. `tests/integration/test_company_scope_live.py` checks all of this on a two-company scratch site, and refuses to run on demo.localhost or video.localhost.
+
+### Business and personal books
+**Superseded** by Money (below): personal finances are no longer a second company. `eat company group` still works for a site that wants two sets of books.
+
+The business and the owner's personal books are sibling companies under a group parent that never posts. After the migration has created the business:
+
+`eat company group --parent <name> --parent-abbr <abbr> --business <migrated company> --personal <name> --personal-abbr <abbr>`
+
+It creates the parent (a group company), moves the business under it, and creates the personal company under it. It's idempotent, and refuses a business already under a different parent. Tested on ERPNext v16 against a migrated company:
+- Moving a company with history under a parent changes none of its GL entries; the migration still verifies.
+- A child company refuses new accounts unless *Allow Account Creation Against Child Company* is set on it, so both children get it. Budget categories are new accounts.
+- Accounts added to the parent are copied into every child, so nothing is ever added there.
+- A company created under the parent starts with a copy of the parent's chart (ERPNext's Standard). The personal chart of accounts is its own step.
+- The Consolidated Financial Statement on the parent has a column per company; with *Accumulated in Group Company*, the parent's column is the combined total.
+- A Company User Permission on the parent covers both children (Company is a tree), which suits an accountant. An agent gets the one company it works on.
+
+`eat migrate plan --company-name <name> --abbr <abbr>` names the business something other than QBO's company name.
 
 ### Before production: OAuth
 **Planned:** the static API key is replaced with OAuth before any production use. Static keys stay for local development only. The production setup:
@@ -198,7 +224,7 @@ Not designed yet:
 - how scopes map to Frappe roles.
 
 The two upgrades should land together, so that the key is no longer on the client and access expires and can be revoked per agent:
-- **Narrower read access.** The agent reads through Auditor, which covers every accounting doctype. A custom role, plus User Permissions limiting it to one company, would cut what a leaked token exposes.
+- **Narrower read access.** The agent reads through Auditor, which covers every accounting doctype. A custom role would cut what a leaked token exposes. (Limiting it to one company is done: [Company scope](#company-scope).)
 - **A secret store.** Whatever credential remains on the server side lives in a secret store, not a file.
 
 ### The tools
@@ -240,6 +266,33 @@ On the benchmark's 300-line months (Sonnet 5.5, one run of each of the three set
 Reads are whitelisted methods in `agent_tools.tools`, one request per tool, so each call is one Action Log row.
 
 **Bank data in:** `eat bank import <csv> --account <ledger account>` creates Bank Transactions directly (run as a person), each with a stable `transaction_id`, so re-importing a statement adds nothing. Later: bank feeds through Plaid.
+
+**Plaid: one login, two companies.** A bank login (a Plaid Item) can hold accounts that belong to different companies, such as a business card and a personal card at the same issuer. The Item belongs to the site; each account in it maps to one Bank Account in one company, and the sync routes each account's transactions to that company before they reach a bank queue. Assigning accounts is a required step right after linking: every account starts unassigned, an unassigned account imports nothing, and nothing defaults to a company. Moving an account to another company after its lines were imported is refused once any of them is reconciled. Tests cover a mixed Item routing each card to its own company, and an unassigned account importing nothing.
+
+As built (`agent_tools/plaid.py`, routing rules in `agent_tools/feeds.py`):
+- **Linking.** A "Connect banks" button on the Bank Connection list opens Plaid Link in Multi-Item mode, asking for 730 days of history. It gives Plaid the person's email (no phone number, which would steer Link to the new-user flow if it isn't the one on their Plaid Passport), so someone who already saved these banks with Plaid can choose them instead of signing in to each bank. The page records what Link did in each session (`last_session`): whether Plaid recognized the person, offered saved banks, or sent them to sign in. The public tokens are read from `/link/token/get`, not from the page, and exchanged on the server. Each login becomes a **Bank Connection** (Personal Finance only, since a login can hold personal accounts; System Manager alone can't open it or read its token through `frappe.client.get_password`, which `agent_tools/overrides.py` narrows to documents the caller can read; the access token sits in Frappe's encrypted password store) listing its accounts, all Unassigned. Every method in `plaid.py` needs Personal Finance too.
+- **Assigning.** On the connection's form, each account gets a company and a ledger account (non-group, type Bank, one per account; "Create missing ledger accounts" makes them under the company's Bank group or a Credit Cards group). Its lines start the day after the company's frozen date, or cover the whole history. If the company has no frozen date and the ledger already holds migrated entries, a person must choose the start date. A card opened later at the bank appears Unassigned at the next sync, and its lines are held until it's assigned. Assigning an account clears the sync cursor, so the next sync re-reads the history and imports what was held.
+- **Syncing.** `/transactions/sync` from a saved cursor, hourly while the site is awake, after linking, and from "Sync now". Each posted line becomes a submitted Bank Transaction keyed by Plaid's `transaction_id`, so reruns add nothing. Pending lines wait for the posted one. A line Plaid later changes or removes is replaced or cancelled if nobody has worked on it; otherwise it gets a comment for a person. Login errors mark the connection "Needs Login" once; "Sign in again" opens Link in update mode. There are no webhooks, because the site sleeps.
+- **Moving** an account (`move_account`) is refused while any of its lines is reconciled or has an open proposal. Otherwise its lines are cancelled and imported again under the new assignment. Moved to personal Money, its lines are cancelled and then deleted, so no personal line stays in the business company.
+- **Balances, payments and holdings.** An account can instead be **Track Balance Only** (loans, investment and retirement accounts): it needs a company but no ledger, and imports no bank lines. Every account's balance is refreshed with the sync (at most twice a day) and daily. For tracked cards and loans, Plaid Liabilities gives the minimum payment, due date and rate; a loan it has no details for gets an estimate from its last payment. Investment accounts get their holdings (Bank Holding). Links ask for Liabilities and Investments as additional consented products, billed only once read; a login linked before that needs "Allow loans and investments" (update mode) once: the refresh flags it (Bank Connection `needs_consent`), the list shows "Needs your OK", and the Money page lists each such bank under "Banks that need you" with an Allow button. Reports: **Holdings** and **Upcoming Payments**, whose fields the budget reads. Money's overview shows cash, investments and what's owed; there is no net worth figure.
+- **Suggest ledgers** (`suggest_ledgers`, POST only) compares an account's lines with every Bank-type ledger's entries, to assign accounts whose names or last four digits differ between the bank and the books.
+- Tested end to end against a fake Plaid (`tests/integration/test_plaid_live.py`). The agent can't read connections or call these endpoints.
+
+**Money: personal finance apart from the books** (`agent_tools/money/`). Personal accounts aren't a company. A Bank Connection account marked Personal Money gets a Money Account, and its lines arrive as Money Transactions: single entry, one category each or split across several (a Target receipt that's part groceries, part household supplies). Loans and investments are tracked by balance. Each line waits in an inbox with a suggested category (the person's own past choices for the payee, then Plaid's category) until the person accepts it, picks one or splits it. After each sync, transfers between the person's accounts are paired (a card payment from checking) and never count as spending. A line no personal account explains is checked against the business bank lines: a card the business paid or an owner draw (Paid by Business), money sent to the business (Put into Business). The business line is linked on the Money Transaction.
+
+Who sees what:
+- **Personal Finance** (a role, the owner only) sees Money: the Money page, which is the owner's landing page and an app on the apps screen, plus Holdings and Upcoming Payments.
+- **Business** (page/business, `agent_tools/business.py`) is the books' landing page, for System Manager, Accounts Manager and Accounts User, and the accountant's home: books against bank per account, profit this month and year, what's waiting (bank lines, proposals, unpaid invoices and bills) and links to the usual reports. The owner switches between Personal and Business at the top of either page.
+- **The accountant** (Accounts Manager or Accounts User) never reads Money. The **Owner Activity** report reads it for them: reviewed lines in categories marked *Accountant Sees These* (income for the tax return, and the three business categories), each with the business bank line on the other side where one is known. No balances, spending, holdings or notes; a split shows only its shared parts. Books vs Bank (business accounts only) is open to them too.
+- **The agent** sees none of it.
+
+Tested in `tests/test_money.py` and `tests/integration/test_money_live.py`, including an accountant user refused Money, Holdings, Upcoming Payments and the page, and given the Business page.
+
+## Hosting
+One container that sleeps when idle, on Railway: [`deploy/railway/`](../deploy/railway/README.md).
+- Frappe's scheduler checks the database every 4 minutes, which keeps a sleeping host awake around the clock. So the deployment runs no `bench schedule`. `agent_tools.tick` queues due jobs instead: an external cron calls it every 6 hours with a shared token (the call wakes the host), and while someone is signed in, it also runs at most every 4 minutes.
+- Scheduled jobs remember when they last ran, so one that came due during sleep runs at the next tick.
+- No socketio, so Desk pages don't update live.
 
 ## Phases
 | Phase | What |

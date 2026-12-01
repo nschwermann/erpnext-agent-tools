@@ -59,7 +59,7 @@ def test_sandbox_snapshot_verifies_to_the_cent(erp):
     if not snap.manifest.get("sandbox"):
         pytest.skip("latest snapshot is not a sandbox company")
     run, _ = planmod.write(planmod.build(snap), snap)
-    (run / "journal.json").unlink(missing_ok=True)
+    planmod.journal_path(run, erp.url).unlink(missing_ok=True)
     assert Applier(erp, run, log=print).apply()["failed"] == 0
     ok, report = Verifier(erp, snap, run).verify()
     assert ok, report.read_text()

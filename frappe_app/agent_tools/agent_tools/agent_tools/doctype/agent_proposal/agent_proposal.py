@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from agent_tools import executors, logic
+from agent_tools import executors, logic, scope
 
 # Set by the server, never by the proposer.
 SERVER_FIELDS = ("status", "proposed_by", "source", "preview", "reviewed_by", "reviewed_on", "review_note",
@@ -32,6 +32,10 @@ class AgentProposal(Document):
 			if unknown:
 				frappe.throw(_("Unknown flags {0}; use {1}").format(", ".join(sorted(unknown)), ", ".join(logic.FLAGS)))
 			self.preview = executors.get(self.proposal_type).prepare(self, payload)
+			# Checked after prepare, which is what sets the company and the lines from the payload.
+			scope.require(self.company)
+			scope.require_line(self.bank_transaction)
+			scope.require_line(self.other_bank_transaction)
 			self.one_open_proposal_per_line()
 		elif not self.flags.agent_review:
 			# Only approve() and reject() may change a proposal, and only its review fields.

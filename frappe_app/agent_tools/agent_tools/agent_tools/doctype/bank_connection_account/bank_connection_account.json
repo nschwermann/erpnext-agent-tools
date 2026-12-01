@@ -1,0 +1,236 @@
+{
+ "actions": [],
+ "creation": "2026-11-29 18:00:00",
+ "modified": "2026-11-29 23:00:00",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Agent Tools",
+ "name": "Bank Connection Account",
+ "istable": 1,
+ "editable_grid": 1,
+ "field_order": [
+  "account_name",
+  "mask",
+  "kind",
+  "status",
+  "company",
+  "ledger",
+  "import_from",
+  "money",
+  "ignore",
+  "balance_only",
+  "cb_1",
+  "official_name",
+  "plaid_account_id",
+  "is_credit",
+  "bank_account",
+  "balance_section",
+  "balance",
+  "available",
+  "credit_limit",
+  "balance_as_of",
+  "cb_2",
+  "minimum_payment",
+  "next_payment_due",
+  "last_payment",
+  "last_payment_date",
+  "interest_rate",
+  "payment_source",
+  "account_type"
+ ],
+ "fields": [
+  {
+   "fieldname": "account_name",
+   "fieldtype": "Data",
+   "label": "Account At Bank",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "mask",
+   "fieldtype": "Data",
+   "label": "Last 4",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Data",
+   "label": "Kind",
+   "read_only": 1,
+   "in_list_view": 0,
+   "columns": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Unassigned\nAssigned\nMoney\nBalance Only\nIgnored\nNot Shared",
+   "default": "Unassigned",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "ledger",
+   "fieldtype": "Link",
+   "label": "Ledger Account",
+   "options": "Account",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "A non-group account of type Bank in this company. Each account needs its own."
+  },
+  {
+   "fieldname": "import_from",
+   "fieldtype": "Date",
+   "label": "Import Lines From",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Lines dated before this are never imported. Left empty, it is the day after the company's frozen date, or the whole history."
+  },
+  {
+   "fieldname": "money",
+   "fieldtype": "Check",
+   "label": "Personal Money",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "A personal account: its lines go to Money, the personal finance pages, not to a company's books. No company or ledger."
+  },
+  {
+   "fieldname": "ignore",
+   "fieldtype": "Check",
+   "label": "Don't Import",
+   "description": "Shared with us, but nothing of it is imported"
+  },
+  {
+   "fieldname": "balance_only",
+   "fieldtype": "Check",
+   "description": "A loan or investment account: counted in net worth by its balance (and holdings), with its payments and holdings refreshed daily. No bank lines are imported. Needs a company, no ledger.",
+   "label": "Track Balance Only"
+  },
+  {
+   "fieldname": "cb_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "official_name",
+   "fieldtype": "Data",
+   "label": "Official Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "plaid_account_id",
+   "fieldtype": "Data",
+   "label": "Plaid Account ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "is_credit",
+   "fieldtype": "Check",
+   "label": "Credit Card",
+   "read_only": 1
+  },
+  {
+   "fieldname": "bank_account",
+   "fieldtype": "Link",
+   "label": "Bank Account",
+   "options": "Bank Account",
+   "read_only": 1
+  },
+  {
+   "fieldname": "balance_section",
+   "fieldtype": "Section Break",
+   "collapsible": 1,
+   "label": "Balance"
+  },
+  {
+   "fieldname": "balance",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "description": "What the bank reports: cash held, owed on a card or loan, or the account's market value",
+   "label": "Balance"
+  },
+  {
+   "fieldname": "available",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "label": "Available"
+  },
+  {
+   "fieldname": "credit_limit",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "label": "Credit Limit"
+  },
+  {
+   "fieldname": "balance_as_of",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "label": "Balance As Of"
+  },
+  {
+   "fieldname": "cb_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "minimum_payment",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "label": "Minimum Payment"
+  },
+  {
+   "fieldname": "next_payment_due",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "label": "Next Payment Due"
+  },
+  {
+   "fieldname": "last_payment",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "label": "Last Payment"
+  },
+  {
+   "fieldname": "last_payment_date",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "label": "Last Payment Date"
+  },
+  {
+   "fieldname": "interest_rate",
+   "fieldtype": "Percent",
+   "read_only": 1,
+   "label": "Interest Rate"
+  },
+  {
+   "fieldname": "payment_source",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "label": "Payment Details From"
+  },
+  {
+   "fieldname": "account_type",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1,
+   "label": "Plaid Type"
+  }
+ ],
+ "links": [],
+ "permissions": [],
+ "states": [],
+ "sort_field": "modified",
+ "sort_order": "DESC"
+}

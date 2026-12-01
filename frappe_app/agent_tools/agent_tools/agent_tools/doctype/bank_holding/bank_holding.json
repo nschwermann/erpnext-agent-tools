@@ -1,0 +1,139 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-11-29 21:00:00",
+ "modified": "2026-11-30 01:00:00",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "description": "One position in an investment or retirement account, as the institution reported it at the last refresh. Replaced at every refresh.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Agent Tools",
+ "name": "Bank Holding",
+ "naming_rule": "Random",
+ "in_create": 1,
+ "field_order": [
+  "company",
+  "account",
+  "security",
+  "ticker",
+  "security_type",
+  "cb_1",
+  "quantity",
+  "price",
+  "value",
+  "cost_basis",
+  "gain",
+  "as_of",
+  "connection",
+  "plaid_account_id"
+ ],
+ "fields": [
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "label": "Company"
+  },
+  {
+   "fieldname": "account",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "label": "Account"
+  },
+  {
+   "fieldname": "security",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "read_only": 1,
+   "label": "Security"
+  },
+  {
+   "fieldname": "ticker",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "read_only": 1,
+   "label": "Ticker"
+  },
+  {
+   "fieldname": "security_type",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "label": "Type"
+  },
+  {
+   "fieldname": "cb_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "quantity",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "label": "Quantity"
+  },
+  {
+   "fieldname": "price",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "label": "Price"
+  },
+  {
+   "fieldname": "value",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "read_only": 1,
+   "label": "Value"
+  },
+  {
+   "fieldname": "cost_basis",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "label": "Cost Basis"
+  },
+  {
+   "fieldname": "gain",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "read_only": 1,
+   "label": "Gain"
+  },
+  {
+   "fieldname": "as_of",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "label": "Price As Of"
+  },
+  {
+   "fieldname": "connection",
+   "fieldtype": "Link",
+   "options": "Bank Connection",
+   "read_only": 1,
+   "label": "Bank Connection"
+  },
+  {
+   "fieldname": "plaid_account_id",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "search_index": 1,
+   "label": "Plaid Account ID"
+  }
+ ],
+ "links": [],
+ "states": [],
+ "title_field": "security",
+ "sort_field": "value",
+ "sort_order": "DESC",
+ "permissions": [
+  {
+   "role": "Personal Finance",
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "delete": 1
+  }
+ ]
+}

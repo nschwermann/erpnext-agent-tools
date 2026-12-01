@@ -37,6 +37,9 @@ class FakeERP:
         self.fail_on = set(fail_on or ())  # qbo_refs whose first insert fails
         self.counter = itertools.count(1)
         self.calls: list[str] = []
+        self.country = None  # System Settings before setup
+        self.installed = [{"name": "ia-frappe", "app_name": "frappe", "is_setup_complete": 0},
+                          {"name": "ia-erpnext", "app_name": "erpnext", "is_setup_complete": 0}]
 
     def all(self, doctype: str) -> list[dict]:
         return list(self.docs.get(doctype, {}).values())
@@ -57,11 +60,13 @@ class FakeERP:
         return rows[0]["name"] if rows else None
 
     def get_doc(self, doctype, name):
+        if doctype == "Installed Applications":
+            return {"installed_applications": copy.deepcopy(self.installed)}
         return copy.deepcopy(self.docs[doctype][name])
 
     def get_single_value(self, doctype, field):
         return {"customer_group": "All Customer Groups", "territory": "All Territories",
-                "supplier_group": "All Supplier Groups"}[field]
+                "supplier_group": "All Supplier Groups", "country": self.country}[field]
 
     def update(self, doctype, name, values):
         self.docs[doctype][name].update(values)
@@ -69,7 +74,12 @@ class FakeERP:
 
     def call(self, method, **kwargs):
         self.calls.append(method)
+        if method == "frappe.client.set_value":
+            next(r for r in self.installed if r["name"] == kwargs["name"])[kwargs["fieldname"]] = kwargs["value"]
+            return {}
         assert method.endswith("setup_complete")
+        if any(r["is_setup_complete"] for r in self.installed):
+            raise ERPError("AttributeError: 'NoneType' object has no attribute 'replace'", 500)
         a = kwargs["args"]
         abbr = a["company_abbr"]
         self._put({"doctype": "Company", "name": a["company_name"], "company_name": a["company_name"],
@@ -95,6 +105,8 @@ class FakeERP:
             doc["name"] = doc["item_code"]
         elif doc["doctype"] == "Fiscal Year":
             doc["name"] = doc["year"]
+        elif doc["doctype"] == "Company":
+            doc["name"] = doc["company_name"]
         else:
             doc["name"] = f"{doc['doctype']}-{next(self.counter)}"
         if doc["doctype"] == "Period Closing Voucher":

@@ -9,7 +9,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, flt, getdate
 
-from agent_tools import payees
+from agent_tools import payees, scope
 
 
 def open_proposals(names: list[str]) -> dict[str, str]:
@@ -72,15 +72,15 @@ def list_bank_transactions(status: str = "Unreconciled", bank_account: str | Non
 
 
 @frappe.whitelist(methods=["GET"])
-def similar_history(description: str, deposit: int = 0) -> dict:
+def similar_history(description: str, deposit: int = 0, company: str | None = None) -> dict:
 	"""How the payee named in a bank description has been posted before: accounts, uses, typical amounts.
 
 	Read from the payee index, which every submitted journal entry updates. Payees whose every word
-	is in the description win; one shared word ("GAS") alone doesn't count.
+	is in the description win; one shared word ("GAS") alone doesn't count. `company` may be left out
+	when the caller sees only one.
 	"""
 	need("Journal Entry")
-	company = frappe.defaults.get_user_default("Company") or frappe.get_all("Company", pluck="name", limit=1)[0]
-	h = payees.history(company, description, "In" if cint(deposit) else "Out")
+	h = payees.history(scope.one(company), description, "In" if cint(deposit) else "Out")
 	for a in h["accounts"]:
 		amounts = a.pop("amounts")
 		a["amount_range"] = [min(amounts), max(amounts)] if amounts else None
@@ -92,6 +92,7 @@ def match_candidates(bank_transaction: str, days: int = 45) -> list[dict]:
 	"""Existing vouchers for exactly this amount, posted within `days` of it (ERPNext's own matching,
 	permission-filtered). Higher rank means the reference number or party also matches."""
 	need("Bank Transaction")
+	scope.require_line(bank_transaction)
 	keep = ("rank", "doctype", "name", "paid_amount", "reference_no", "reference_date", "party", "party_type",
 			"posting_date", "currency")
 	return [{k: v for k, v in c.items() if k in keep} for c in exact_candidates(bank_transaction, days)][:20]
@@ -131,6 +132,7 @@ def trial_balance(company: str, as_of: str) -> list[dict]:
 	from frappe.desk.query_report import run
 
 	need("GL Entry")
+	scope.require(company)
 	fy = get_fiscal_year(getdate(as_of), company=company, as_dict=True)
 	result = run("Trial Balance", filters={
 		"company": company, "fiscal_year": fy.name, "from_date": str(fy.year_start_date), "to_date": as_of,
@@ -182,7 +184,9 @@ def list_proposals(status: str | None = None, after: str | None = None, limit: i
 
 	need("Agent Proposal")
 	limit = min(max(cint(limit) or 50, 1), 200)
-	cond, params = "", {"users": (frappe.session.user, ENGINE_USER), "limit": limit + 1}
+	# Proposals with no company (a new customer or supplier) are shared, as those records are.
+	cond = " AND (company IN %(cos)s OR IFNULL(company, '') = '')"
+	params = {"users": (frappe.session.user, ENGINE_USER), "limit": limit + 1, "cos": scope.sql_list()}
 	if status:
 		cond += " AND status = %(status)s"
 		params["status"] = status
@@ -231,7 +235,7 @@ def review_queue(tier: str | None = None, bank_account: str | None = None, after
 	if not set(tiers) <= {"Review", "Hold"}:
 		frappe.throw(_("tier is Review or Hold"))
 	limit = min(max(cint(limit) or 50, 1), 200)
-	cond, params = "", {"tiers": tuple(tiers), "limit": limit + 1}
+	cond, params = " AND p.company IN %(cos)s", {"tiers": tuple(tiers), "limit": limit + 1, "cos": scope.sql_list()}
 	if bank_account:
 		cond += " AND bt.bank_account = %(ba)s"
 		params["ba"] = bank_account

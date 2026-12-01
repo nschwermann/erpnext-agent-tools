@@ -34,7 +34,9 @@ def qbo_trial_balance(rep: dict) -> dict[str, float]:
 class Verifier:
     def __init__(self, erp: ERPClient, snap: Snapshot, run: Path):
         self.erp, self.snap, self.run = erp, snap, run
-        self.journal: dict[str, str] = json.loads((run / "journal.json").read_text())
+        from .plan import journal_path
+
+        self.journal: dict[str, str] = json.loads(journal_path(run, getattr(erp, "url", None)).read_text())
         plan = json.loads((run / "plan.json").read_text())
         self.company = plan["company"]
         accts = erp.get_list("Account", filters={"company": self.company},

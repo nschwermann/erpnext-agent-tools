@@ -2,7 +2,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from agent_tools import logic
+from agent_tools import logic, scope
 
 
 class AgentProposalConcern(Document):
@@ -10,11 +10,12 @@ class AgentProposalConcern(Document):
 	is its own record, and the only thing it changes on the proposal is to lower its tier."""
 
 	def before_insert(self):
-		p = frappe.db.sql("SELECT name, status, tier, bank_transaction FROM `tabAgent Proposal` WHERE name = %s FOR UPDATE",
+		p = frappe.db.sql("SELECT name, status, tier, bank_transaction, company FROM `tabAgent Proposal` WHERE name = %s FOR UPDATE",
 						  self.proposal, as_dict=True)
 		if not p:
 			frappe.throw(_("Agent Proposal {0} doesn't exist").format(self.proposal))
 		p = p[0]
+		scope.require(p.company)
 		if p.status != "Pending":
 			frappe.throw(_("{0} is already {1}; concerns are for open proposals").format(p.name, p.status.lower()))
 		if self.flag and self.flag not in logic.FLAGS:

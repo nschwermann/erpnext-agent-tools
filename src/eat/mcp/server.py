@@ -177,10 +177,11 @@ def build(tools: Tools) -> MCPServer:
 
     @server.tool(annotations=READ)
     @call
-    def similar_history(description: str, deposit: bool = False) -> str:
+    def similar_history(description: str, deposit: bool = False, company: Optional[str] = None) -> str:
         """How the payee in this bank description has been posted before: accounts, uses, share, typical amounts.
-        Set deposit for money in."""
-        return tools.get("similar_history", "agent_tools.tools.similar_history", description=description, deposit=int(deposit))
+        Set deposit for money in. company is needed only if you see more than one."""
+        return tools.get("similar_history", "agent_tools.tools.similar_history", description=description,
+                         deposit=int(deposit), company=company)
 
     @server.tool(annotations=READ)
     @call

@@ -201,16 +201,27 @@ def lock_name() -> str:
 	return f"agent_tools_sweep_{frappe.conf.db_name}"[:64]
 
 
-def fetch_page(after, limit: int, bank_account: str | None = None) -> list[tuple]:
+def where(bank_account: str | None = None, companies: tuple | None = None, alias: str = "") -> tuple[str, dict]:
+	"""The SQL condition (and its params) for lines in one bank account and in the given companies.
+	`companies=None` is every company: the background sweep. Agent-facing reads pass `scope.sql_list()`."""
+	cond, params = "", {}
+	if bank_account:
+		cond += f" AND {alias}bank_account = %(ba)s"
+		params["ba"] = bank_account
+	if companies is not None:
+		cond += f" AND {alias}company IN %(cos)s"
+		params["cos"] = tuple(companies) or ("",)
+	return cond, params
+
+
+def fetch_page(after, limit: int, bank_account: str | None = None, companies: tuple | None = None) -> list[tuple]:
 	"""Not Examined lines after the (date, name) cursor, oldest first. Keyset pagination: a page
 	is the same however many lines before it are Proposed or Needs Person."""
-	cond, params = "", {"state": NOT_EXAMINED, "limit": cint(limit)}
+	cond, params = where(bank_account, companies)
+	params.update(state=NOT_EXAMINED, limit=cint(limit))
 	if after:
 		cond += " AND date >= %(d)s AND (date > %(d)s OR name > %(n)s)"
 		params.update(d=after[0], n=after[1])
-	if bank_account:
-		cond += " AND bank_account = %(ba)s"
-		params["ba"] = bank_account
 	rows = frappe.db.sql(
 		f"""SELECT name, date FROM `tabBank Transaction` WHERE `{FIELD}` = %(state)s AND docstatus = 1 {cond}
 			ORDER BY date, name LIMIT %(limit)s""", params, as_dict=True)
@@ -259,12 +270,11 @@ def sweep(bank_account: str | None = None, batch: int = BATCH) -> dict:
 # -- reads: the independent check, and the agent's paged lists ---------------------------------
 
 
-def mislabeled(bank_account: str | None = None, limit: int = 1000) -> list:
+def mislabeled(bank_account: str | None = None, limit: int = 1000, companies: tuple | None = None) -> list:
 	"""Unreconciled lines whose label the facts don't back: Proposed with no open proposal,
 	Reconciled while still unreconciled, or no label at all."""
-	cond, params = "", {"limit": cint(limit)}
-	if bank_account:
-		cond, params["ba"] = " AND bt.bank_account = %(ba)s", bank_account
+	cond, params = where(bank_account, companies, "bt.")
+	params["limit"] = cint(limit)
 	return frappe.db.sql(
 		f"""SELECT bt.name, bt.creation FROM `tabBank Transaction` bt
 			WHERE bt.docstatus = 1 AND bt.status = 'Unreconciled' {cond}
@@ -275,10 +285,8 @@ def mislabeled(bank_account: str | None = None, limit: int = 1000) -> list:
 			LIMIT %(limit)s""", params, as_dict=True)
 
 
-def counts(bank_account: str | None = None) -> dict:
-	cond, params = "", {}
-	if bank_account:
-		cond, params["ba"] = " AND bank_account = %(ba)s", bank_account
+def counts(bank_account: str | None = None, companies: tuple | None = None) -> dict:
+	cond, params = where(bank_account, companies)
 	rows = frappe.db.sql(
 		f"""SELECT IF(status = 'Unreconciled', IFNULL(`{FIELD}`, ''), '{RECONCILED}') AS state, COUNT(*) AS n,
 				MIN(creation) AS oldest FROM `tabBank Transaction` WHERE docstatus = 1 {cond} GROUP BY 1""", params, as_dict=True)
@@ -293,13 +301,15 @@ def health(bank_account: str | None = None) -> dict:
 	Not Examined lines count as in no state: right after an import they're waiting for the sweep
 	(see `sweep`), and the oldest one's age says whether the sweep is keeping up.
 	"""
+	from agent_tools import scope
 	from agent_tools.tools import need
 
 	need("Bank Transaction")
 	require_installed()
-	by_state = counts(bank_account)
+	mine = scope.sql_list()
+	by_state = counts(bank_account, mine)
 	waiting = by_state.get(NOT_EXAMINED)
-	bad = mislabeled(bank_account, limit=100000)
+	bad = mislabeled(bank_account, limit=100000, companies=mine)
 	in_no_state = (waiting.n if waiting else 0) + len(bad)
 	oldest = min([r.creation for r in bad] + ([waiting.oldest] if waiting else []), default=None)
 	now = now_datetime()
@@ -335,19 +345,19 @@ def needs_person(bank_account: str | None = None, after: str | None = None, limi
 	Pass the returned `next` as `after` for the next page. Paging is by (date, name), so filing a
 	proposal on a line (which takes it off this list) never makes the next page skip one.
 	"""
+	from agent_tools import scope
 	from agent_tools.tools import need
 
 	need("Bank Transaction")
 	require_installed()
 	limit = min(max(cint(limit) or 50, 1), 500)
-	cond, params = "", {"state": NEEDS_PERSON, "limit": limit + 1}
+	scoped, params = where(bank_account, scope.sql_list())
+	params.update(state=NEEDS_PERSON, limit=limit + 1)
+	cond = scoped
 	cursor = after_cursor(after)
 	if cursor:
 		cond += " AND date >= %(d)s AND (date > %(d)s OR name > %(n)s)"
 		params.update(d=cursor[0], n=cursor[1])
-	if bank_account:
-		cond += " AND bank_account = %(ba)s"
-		params["ba"] = bank_account
 	rows = frappe.db.sql(
 		f"""SELECT name, date, description, reference_number, deposit, withdrawal, unallocated_amount, bank_account,
 				`{REASON}` AS reason FROM `tabBank Transaction`
@@ -356,27 +366,26 @@ def needs_person(bank_account: str | None = None, after: str | None = None, limi
 	more = len(rows) > limit
 	rows = rows[:limit]
 	total = frappe.db.sql(
-		f"SELECT COUNT(*) FROM `tabBank Transaction` WHERE `{FIELD}` = %s AND docstatus = 1 AND status = 'Unreconciled'"
-		+ (" AND bank_account = %s" if bank_account else ""), (NEEDS_PERSON, bank_account) if bank_account else (NEEDS_PERSON,))[0][0]
+		f"SELECT COUNT(*) FROM `tabBank Transaction` WHERE `{FIELD}` = %(state)s AND docstatus = 1 AND status = 'Unreconciled'"
+		+ scoped, params)[0][0]
 	lines = [{"bank_transaction": r.name, "date": str(r.date), "description": r.description,
 			  "amount": -logic.money(r.withdrawal) or logic.money(r.deposit), "unallocated_amount": logic.money(r.unallocated_amount),
 			  "reference_number": r.reference_number, "bank_account": r.bank_account, "reason": r.reason} for r in rows]
 	return {"lines": lines, "next": rows[-1].name if more and rows else None, "total": total}
 
 
-def remaining(bank_account: str | None = None) -> int:
+def remaining(bank_account: str | None = None, companies: tuple | None = None) -> int:
+	cond, params = where(bank_account, companies)
+	params["state"] = NOT_EXAMINED
 	return frappe.db.sql(
-		f"SELECT COUNT(*) FROM `tabBank Transaction` WHERE `{FIELD}` = %s AND docstatus = 1"
-		+ (" AND bank_account = %s" if bank_account else ""),
-		(NOT_EXAMINED, bank_account) if bank_account else (NOT_EXAMINED,))[0][0]
+		f"SELECT COUNT(*) FROM `tabBank Transaction` WHERE `{FIELD}` = %(state)s AND docstatus = 1" + cond, params)[0][0]
 
 
-def requeue_left(bank_account: str | None = None) -> int:
+def requeue_left(bank_account: str | None = None, companies: tuple | None = None) -> int:
 	"""Send lines the engine left (not ones a reviewer rejected) back to it, to try again with
 	what the books show now. Returns how many."""
-	cond, params = "", {"np": NEEDS_PERSON, "ne": NOT_EXAMINED}
-	if bank_account:
-		cond, params["ba"] = " AND bt.bank_account = %(ba)s", bank_account
+	cond, params = where(bank_account, companies, "bt.")
+	params.update(np=NEEDS_PERSON, ne=NOT_EXAMINED)
 	frappe.db.sql(
 		f"""UPDATE `tabBank Transaction` bt SET bt.`{FIELD}` = %(ne)s, bt.`{REASON}` = NULL
 			WHERE bt.`{FIELD}` = %(np)s AND bt.docstatus = 1 AND bt.status = 'Unreconciled' {cond}
