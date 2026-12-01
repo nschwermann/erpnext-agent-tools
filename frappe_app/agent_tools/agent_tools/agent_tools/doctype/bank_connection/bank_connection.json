@@ -1,0 +1,184 @@
+{
+ "actions": [],
+ "autoname": "hash",
+ "creation": "2026-11-29 18:00:00",
+ "modified": "2026-11-30 18:00:00",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "description": "A bank login linked through Plaid. It belongs to the site, not to a company: each of its accounts is assigned to a company and ledger account on its own. Only the owner (Personal Finance) can see it: a login can hold personal accounts, and its token reads them all.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Agent Tools",
+ "name": "Bank Connection",
+ "naming_rule": "Random",
+ "field_order": [
+  "institution_name",
+  "status",
+  "unassigned",
+  "cb_1",
+  "last_synced",
+  "history",
+  "consent_expires",
+  "error",
+  "details_refreshed",
+  "needs_consent",
+  "details_error",
+  "accounts_section",
+  "accounts",
+  "plaid_section",
+  "item_id",
+  "institution_id",
+  "cb_2",
+  "access_token",
+  "sync_cursor"
+ ],
+ "fields": [
+  {
+   "fieldname": "institution_name",
+   "fieldtype": "Data",
+   "label": "Bank",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Active\nNeeds Login\nError\nRemoved",
+   "default": "Active",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "unassigned",
+   "fieldtype": "Int",
+   "label": "Accounts To Assign",
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "Accounts with no company and ledger account yet. Nothing is imported for them."
+  },
+  {
+   "fieldname": "cb_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "last_synced",
+   "fieldtype": "Datetime",
+   "label": "Last Synced",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "history",
+   "fieldtype": "Data",
+   "label": "History",
+   "read_only": 1,
+   "description": "How much of the account history Plaid has delivered so far"
+  },
+  {
+   "fieldname": "consent_expires",
+   "fieldtype": "Datetime",
+   "label": "Consent Expires",
+   "read_only": 1,
+   "description": "When the bank's consent runs out and you'll be asked to sign in again"
+  },
+  {
+   "fieldname": "error",
+   "fieldtype": "Small Text",
+   "label": "Error",
+   "read_only": 1,
+   "depends_on": "eval:doc.error"
+  },
+  {
+   "fieldname": "details_refreshed",
+   "fieldtype": "Datetime",
+   "read_only": 1,
+   "label": "Balances Refreshed"
+  },
+  {
+   "fieldname": "needs_consent",
+   "fieldtype": "Check",
+   "read_only": 1,
+   "label": "Needs Your OK",
+   "description": "Plaid needs your OK to read loan payments and holdings for this login: click Allow loans and investments."
+  },
+  {
+   "fieldname": "details_error",
+   "fieldtype": "Small Text",
+   "read_only": 1,
+   "depends_on": "eval:doc.details_error",
+   "description": "Why payment details or holdings couldn't be read. Usually Plaid needs your OK: click Allow loans and investments.",
+   "label": "Loans And Holdings"
+  },
+  {
+   "fieldname": "accounts_section",
+   "fieldtype": "Section Break",
+   "label": "Accounts",
+   "description": "Every account this login shares. Each one needs a company and a ledger account before any of its lines are imported; nothing defaults to a company."
+  },
+  {
+   "fieldname": "accounts",
+   "fieldtype": "Table",
+   "label": "Accounts",
+   "options": "Bank Connection Account"
+  },
+  {
+   "fieldname": "plaid_section",
+   "fieldtype": "Section Break",
+   "label": "Plaid",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "item_id",
+   "fieldtype": "Data",
+   "label": "Item ID",
+   "read_only": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "institution_id",
+   "fieldtype": "Data",
+   "label": "Institution ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "access_token",
+   "fieldtype": "Password",
+   "label": "Access Token",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "sync_cursor",
+   "fieldtype": "Long Text",
+   "label": "Sync Cursor",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "track_changes": 1,
+ "title_field": "institution_name",
+ "show_title_field_in_link": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "permissions": [
+  {
+   "role": "Personal Finance",
+   "read": 1,
+   "write": 1,
+   "delete": 1,
+   "report": 1
+  }
+ ]
+}

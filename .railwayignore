@@ -1,0 +1,5 @@
+# `railway up` uploads only what deploy/railway/Dockerfile copies.
+/*
+!/frappe_app/
+!/deploy/
+**/__pycache__/

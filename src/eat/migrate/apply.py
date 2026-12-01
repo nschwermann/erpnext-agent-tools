@@ -29,7 +29,9 @@ class Applier:
             raise PlanChanged("plan.json no longer matches plan.sha256; re-run `eat migrate plan`")
         self.plan = json.loads(raw)
         self.company = self.plan["company"]
-        self.journal_path = run / "journal.json"
+        from .plan import journal_path
+
+        self.journal_path = journal_path(run, getattr(erp, "url", None))
         self.journal: dict[str, str] = json.loads(self.journal_path.read_text()) if self.journal_path.exists() else {}
         self._roots: dict[str, str] = {}
         self._defaults: dict[tuple, Any] = {}
@@ -83,9 +85,27 @@ class Applier:
             return self.erp.exists(op["doctype"], self.resolve(op["reuse"]))
         return None
 
+    def _clear_partial_setup(self) -> None:
+        """Undo a setup that some app marked done without a region, before running setup.
+
+        Frappe v16 can mark its own part of setup done without saving a country (for instance
+        when the first user is created on a fresh site). setup_complete then skips that part and
+        fills every later stage's country from the empty System Settings, so ERPNext's stage fails
+        on a missing country. Clearing the flags lets setup run whole, with the plan's values."""
+        if self.erp.get_single_value("System Settings", "country"):
+            return
+        apps = self.erp.get_doc("Installed Applications", "Installed Applications").get("installed_applications", [])
+        for row in apps:
+            if row.get("is_setup_complete"):
+                self.erp.call("frappe.client.set_value", doctype="Installed Application", name=row["name"],
+                              fieldname="is_setup_complete", value=0)
+                self.log(f"cleared a partial setup flag for {row['app_name']} (no country was saved)")
+
     def apply_op(self, op: dict) -> str:
         if op["kind"] == "call":
             if not self._existing(op):
+                if op["method"].endswith("setup_wizard.setup_complete"):
+                    self._clear_partial_setup()
                 self.erp.call(op["method"], **self.resolve(op["doc"]))
             name = self._existing(op)
             if not name:

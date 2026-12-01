@@ -6,6 +6,7 @@ Runs on whatever company the site has (no reset), or applies the synthetic compa
 site. It adds a test bank account, bank transactions, proposals and log rows to that company.
 """
 
+import json
 import os
 import random
 import string
@@ -38,8 +39,9 @@ def admin():
 
 
 @pytest.fixture(scope="module")
-def agent(admin):
-    keys = admin.call("agent_tools.api.provision_agent", email=AGENT, full_name="Test Agent")
+def agent(admin, books):
+    # A site with more than one company needs `company` (test_company_scope_live adds a second).
+    keys = admin.call("agent_tools.api.provision_agent", email=AGENT, full_name="Test Agent", company=books["company"])
     client = ERPClient(api_key=keys["api_key"], api_secret=keys["api_secret"])
     client.http.headers["X-Agent-Client"] = "pytest"
     return client
@@ -54,7 +56,8 @@ def books(admin, tmp_path_factory):
         run, _ = planmod.write(planmod.build(snap), snap)
         assert Applier(admin, run, log=lambda m: None).apply()["failed"] == 0
         mp.undo()
-    company = admin.get_list("Company", limit=1)[0]["name"]
+    # The first company: a site may also hold a second (test_company_scope_live adds one).
+    company = admin.get_list("Company", order_by="creation asc", limit=1)[0]["name"]
     leaf = {"company": company, "is_group": 0, "disabled": 0}
     bank_gl = admin.get_list("Account", filters={**leaf, "account_type": "Bank"}, limit=1)[0]["name"]
     expense = admin.get_list("Account", filters={**leaf, "root_type": "Expense", "account_type": ""}, limit=1)[0]["name"]
@@ -275,7 +278,7 @@ def test_read_tools_see_history_and_queue(admin, agent, books, tmp_path):
 
     first = propose(agent, "Categorize Bank Transaction", {"bank_transaction": mine[0]["name"], "account": books["expense"]})
     admin.call("agent_tools.api.approve", names=[first["name"]])
-    history = agent.call("agent_tools.tools.similar_history", "GET", description=payee)
+    history = agent.call("agent_tools.tools.similar_history", "GET", description=payee, company=books["company"])
     assert history["accounts"][0]["account"] == books["expense"] and history["strength"] == 1.0
 
     second = propose(agent, "Categorize Bank Transaction", {"bank_transaction": mine[1]["name"], "account": books["expense"]})
@@ -308,6 +311,45 @@ def test_a_transfer_pairs_with_its_other_side(admin, agent, books):
     [applied] = admin.call("agent_tools.api.approve", names=[doc["name"]])
     assert applied["status"] == "Applied", applied
     assert {admin.get_doc("Bank Transaction", n)["status"] for n in (out, back)} == {"Reconciled"}
+
+
+def test_a_transfer_already_in_the_books_matches_its_entry(admin, agent, books):
+    """Migrated books have a journal entry for each card payment: both bank lines match it, and no
+    second transfer is proposed."""
+    from eat.bank import bank_account_for
+
+    others = [a["name"] for a in admin.get_list("Account", filters={"company": books["company"], "account_type": "Bank", "is_group": 0})
+              if a["name"] != books["bank_gl"]]
+    if not others:
+        pytest.skip("the company has only one bank account")
+    other_bank = bank_account_for(admin, others[0])
+    amount = round(random.uniform(100, 999), 2)
+    entry = admin.insert({"doctype": "Journal Entry", "company": books["company"], "posting_date": books["date"], "docstatus": 1,
+                          "accounts": [{"account": others[0], "debit_in_account_currency": amount},
+                                       {"account": books["bank_gl"], "credit_in_account_currency": amount}]})["name"]
+    out = admin.insert({"doctype": "Bank Transaction", "docstatus": 1, "date": books["date"], "bank_account": books["bank_account"],
+                        "withdrawal": amount, "description": "ONLINE TRANSFER TO SAVINGS"})["name"]
+    back = admin.insert({"doctype": "Bank Transaction", "docstatus": 1, "date": books["date"], "bank_account": other_bank,
+                         "deposit": amount, "description": "ONLINE TRANSFER FROM CHECKING"})["name"]
+    drain(agent)
+    got = proposals_for(admin, [out, back], status="Pending")
+    assert {p["proposal_type"] for p in got} == {"Match Bank Transaction"}, got
+    assert {json.loads(admin.get_doc("Agent Proposal", p["name"])["payload"])["vouchers"][0]["payment_name"] for p in got} == {entry}
+    assert len(got) == 2
+
+
+def test_one_entry_is_matched_to_one_line(admin, agent, books):
+    """Two months of the same subscription, one month in the books: only one line claims the entry."""
+    amount = round(random.uniform(100, 999), 2)
+    entry = admin.insert({"doctype": "Journal Entry", "company": books["company"], "posting_date": books["date"], "docstatus": 1,
+                          "accounts": [{"account": books["expense"], "debit_in_account_currency": amount},
+                                       {"account": books["bank_gl"], "credit_in_account_currency": amount}]})["name"]
+    lines = [admin.insert({"doctype": "Bank Transaction", "docstatus": 1, "date": books["date"], "bank_account": books["bank_account"],
+                           "withdrawal": amount, "description": f"SUBSCRIPTION {word()}"})["name"] for _ in range(2)]
+    drain(agent)
+    claims = [p for p in proposals_for(admin, lines, status="Pending") if p["proposal_type"] == "Match Bank Transaction"
+              and entry in admin.get_doc("Agent Proposal", p["name"])["payload"]]
+    assert len(claims) == 1, claims
 
 
 def test_rules_engine_decides_what_it_can_and_scores_it(admin, agent, books, tmp_path):

@@ -44,7 +44,8 @@ def cmd_plan(args: argparse.Namespace) -> int:
     from .migrate import plan as planmod
     from .migrate.snapshot import Snapshot
     snap = Snapshot(args.snapshot) if args.snapshot else Snapshot.latest()
-    p = planmod.build(snap, timezone=args.timezone, include_transactions=not args.masters_only)
+    p = planmod.build(snap, timezone=args.timezone, include_transactions=not args.masters_only,
+                      company_name=args.company_name, abbr=args.abbr)
     out, digest = planmod.write(p, snap)
     print(f"{len(p.ops)} operations, {len(p.unmapped)} unmapped. Review {out}/plan.md (hash {digest[:12]})")
     return 0
@@ -72,17 +73,28 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def cmd_company_group(args: argparse.Namespace) -> int:
+    from .company import group
+    from .erp.client import ERPClient
+    group(ERPClient(), parent=args.parent, parent_abbr=args.parent_abbr, business=args.business,
+          personal=args.personal, personal_abbr=args.personal_abbr)
+    return 0
+
+
 def cmd_agent_provision(args: argparse.Namespace) -> int:
     import os
     from .erp.client import ERPClient
     from .mcp.server import credentials_path
-    keys = ERPClient().call("agent_tools.api.provision_agent", email=args.email, full_name=args.name)
+    keys = ERPClient().call("agent_tools.api.provision_agent", email=args.email, full_name=args.name,
+                            company=args.company)
+    companies = keys.pop("companies", "all")
     path = credentials_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(keys, f)
-    print(f"Agent user {keys['user']} (Auditor + Agent). Key saved to {path}")
+    seen = "every company" if companies == "all" else ", ".join(companies)
+    print(f"Agent user {keys['user']} (Auditor + Agent), sees {seen}. Key saved to {path}")
     return 0
 
 
@@ -186,6 +198,8 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--snapshot", help="Snapshot directory (default: latest)")
     pl.add_argument("--timezone", default="America/Chicago")
     pl.add_argument("--masters-only", action="store_true", help="Company, accounts, parties and items only")
+    pl.add_argument("--company-name", help="Name the ERPNext company this instead of QBO's company name")
+    pl.add_argument("--abbr", help="The company's abbreviation, the suffix on its accounts (default: initials)")
     pl.set_defaults(func=cmd_plan)
     ap = mig.add_parser("apply", help="Apply the reviewed plan to ERPNext (idempotent, resumable)")
     ap.add_argument("--snapshot", help="Snapshot directory (default: latest)")
@@ -196,10 +210,20 @@ def main(argv: list[str] | None = None) -> int:
     ve.add_argument("--snapshot", help="Snapshot directory (default: latest)")
     ve.set_defaults(func=cmd_verify)
 
+    co = sub.add_parser("company", help="Companies on the site").add_subparsers(dest="company_cmd", required=True)
+    gr = co.add_parser("group", help="Put the migrated business and a personal company under a group parent (run after the migration)")
+    gr.add_argument("--parent", required=True, help="The group parent, which never posts")
+    gr.add_argument("--parent-abbr", required=True)
+    gr.add_argument("--business", required=True, help="The migrated company")
+    gr.add_argument("--personal", required=True, help="The personal company to create")
+    gr.add_argument("--personal-abbr", required=True)
+    gr.set_defaults(func=cmd_company_group)
+
     agent = sub.add_parser("agent", help="The agent's ERPNext user").add_subparsers(dest="agent_cmd", required=True)
     pr = agent.add_parser("provision", help="Create the read-only agent user and save its API key (needs an admin login)")
     pr.add_argument("--email", default="agent@eat.localhost")
     pr.add_argument("--name", default="Bookkeeping Agent")
+    pr.add_argument("--company", help="Limit the agent to this one company; required when the site holds more than one")
     pr.set_defaults(func=cmd_agent_provision)
     ru = agent.add_parser("rules", help="Run the rules engine as the agent: a scored proposal for every line it can decide")
     ru.add_argument("--bank-account", help="Only this Bank Account")

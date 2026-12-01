@@ -1,0 +1,102 @@
+{
+ "actions": [],
+ "creation": "2026-11-29 23:00:00",
+ "modified": "2026-11-30 01:00:00",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Money",
+ "name": "Money Account",
+ "field_order": [
+  "account_name",
+  "institution",
+  "mask",
+  "kind",
+  "cb_1",
+  "on_budget",
+  "closed",
+  "connection",
+  "plaid_account_id"
+ ],
+ "fields": [
+  {
+   "fieldname": "account_name",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "label": "Account"
+  },
+  {
+   "fieldname": "institution",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "read_only": 1,
+   "label": "Bank"
+  },
+  {
+   "fieldname": "mask",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "label": "Last 4"
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "options": "Cash\nCredit Card\nLoan\nInvestment",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Kind"
+  },
+  {
+   "fieldname": "cb_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "on_budget",
+   "fieldtype": "Check",
+   "default": "1",
+   "description": "Its spending counts in the budget. Loans and investments are tracked by balance.",
+   "label": "On Budget"
+  },
+  {
+   "fieldname": "closed",
+   "fieldtype": "Check",
+   "label": "Closed"
+  },
+  {
+   "fieldname": "connection",
+   "fieldtype": "Link",
+   "options": "Bank Connection",
+   "read_only": 1,
+   "label": "Bank Connection"
+  },
+  {
+   "fieldname": "plaid_account_id",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "unique": 1,
+   "label": "Plaid Account ID"
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "permissions": [
+  {
+   "role": "Personal Finance",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "autoname": "field:account_name",
+ "naming_rule": "By fieldname",
+ "description": "A personal account: its lines come from its Bank Connection.",
+ "title_field": "account_name"
+}

@@ -3,3 +3,6 @@
 [post_model_sync]
 agent_tools.patches.fill_proposal_decisions
 agent_tools.patches.fill_evidence_scores
+agent_tools.patches.money_business_lines
+agent_tools.patches.remove_net_worth
+agent_tools.patches.delete_moved_personal_lines

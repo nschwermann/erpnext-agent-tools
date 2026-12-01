@@ -1,7 +1,7 @@
 """The rules engine: suggest a decision for every unreconciled bank line, with no model involved.
 
-For each line it tries, in order: your bank rules, a transfer between your own accounts (or a
-credit card payment), an existing voucher for the same amount, the payment of one open invoice
+For each line it tries, in order: your bank rules, an existing voucher for the same amount, a
+transfer between your own accounts (or a credit card payment), the payment of one open invoice
 whose party the description names, then the payee's history. Each
 suggestion is filed as an Agent Proposal and scored like any other, so a person still approves
 it. What it can't decide is labelled Needs Person, with the reason, for the agent or a person.
@@ -13,7 +13,7 @@ It runs with the caller's permissions: an agent user can only file proposals.
 import frappe
 from frappe.utils import cint
 
-from agent_tools import bank_queue, executors, logic, payees
+from agent_tools import bank_queue, executors, logic, payees, scope
 from agent_tools.logic import NEEDS_PERSON, NOT_EXAMINED, PROPOSED, RECONCILED
 from agent_tools.tools import exact_candidates, need
 
@@ -41,8 +41,22 @@ def best_candidate(txn, bank_gl, candidates):
 	return min(candidates, key=key)
 
 
+def claimed(txn, candidate) -> bool:
+	"""Whether an open Match proposal for another line in the same bank account already takes this
+	voucher. A monthly subscription has a voucher a month; without this, two months' lines both claim
+	the one nearest. (The two sides of a transfer each match their own account's half of one entry.)"""
+	return bool(frappe.db.sql(
+		"""SELECT 1 FROM `tabAgent Proposal` p JOIN `tabBank Transaction` b ON b.name = p.bank_transaction
+			WHERE p.status = 'Pending' AND p.proposal_type = 'Match Bank Transaction' AND p.bank_transaction != %s
+			AND b.bank_account = %s AND p.payload LIKE %s LIMIT 1""",
+		(txn.name, txn.bank_account, f'%"{candidate["name"]}"%')))
+
+
 def matchable(txn, bank_gl, candidate) -> bool:
-	"""Whether a candidate passes the same ledger check a Match proposal gets when it's filed."""
+	"""Whether a candidate passes the same ledger check a Match proposal gets when it's filed, and no open
+	proposal for another line has taken it."""
+	if claimed(txn, candidate):
+		return False
 	try:
 		return executors.voucher_allocable(txn, bank_gl, candidate["doctype"], candidate["name"]) > 0
 	except frappe.ValidationError:
@@ -71,6 +85,16 @@ def suggest(txn, bank_gl, rules, own) -> tuple[str, dict, str] | str:
 			return ("Categorize Bank Transaction", {"bank_transaction": txn.name, "account": rule.account, "rule": rule.name},
 					f"{words} to {rule.account} (bank rule)")
 
+	# A voucher already in the books comes before a transfer: books migrated with their payments have a
+	# journal entry for each card payment, and each side of it matches that entry. Proposing a transfer
+	# there would book the payment a second time.
+	candidates = [c for c in exact_candidates(txn.name) if matchable(txn, bank_gl, c)]
+	if candidates:
+		best = best_candidate(txn, bank_gl, candidates)
+		voucher = {"payment_doctype": best["doctype"], "payment_name": best["name"], "amount": logic.money(txn.unallocated_amount)}
+		return ("Match Bank Transaction", {"bank_transaction": txn.name, "vouchers": [voucher]},
+				f"{words} matches {best['name']}")
+
 	mirrors = executors.find_mirrors(txn)
 	if mirrors:  # an other side an open proposal already covers is spoken for
 		taken = bank_queue.pending_for([m.name for m in mirrors])
@@ -88,13 +112,6 @@ def suggest(txn, bank_gl, rules, own) -> tuple[str, dict, str] | str:
 		if len(mirrors) > 1:
 			return f"looks like a {kind}; {len(mirrors)} possible other sides"
 		return f"looks like a {kind}, but no account of yours is named and the other side isn't imported"
-
-	candidates = [c for c in exact_candidates(txn.name) if matchable(txn, bank_gl, c)]
-	if candidates:
-		best = best_candidate(txn, bank_gl, candidates)
-		voucher = {"payment_doctype": best["doctype"], "payment_name": best["name"], "amount": logic.money(txn.unallocated_amount)}
-		return ("Match Bank Transaction", {"bank_transaction": txn.name, "vouchers": [voucher]},
-				f"{words} matches {best['name']}")
 
 	paid = invoice_paid(txn)
 	if paid:
@@ -214,24 +231,25 @@ def run(bank_account: str | None = None, limit: int = 500, recheck: int = 0) -> 
 	need("Agent Proposal", "create")
 	bank_queue.require_installed()
 	limit = min(max(cint(limit) or 500, 1), bank_queue.MAX_BATCH)
-	requeued = bank_queue.requeue_left(bank_account) if cint(recheck) else 0
+	mine = scope.sql_list()  # only the caller's companies' lines
+	requeued = bank_queue.requeue_left(bank_account, mine) if cint(recheck) else 0
 	# Labels the facts contradict (an ERPNext save on a site without the background queue, say) are
 	# corrected first, so this path heals on its own as the sweep does.
-	bank_queue.refresh([r.name for r in bank_queue.mislabeled(bank_account, limit=limit)])
+	bank_queue.refresh([r.name for r in bank_queue.mislabeled(bank_account, limit=limit, companies=mine)])
 	frappe.db.commit()
 	ctx = Context()
 	filed, left, outcomes = [], [], {}
-	for _key, name in bank_queue.fetch_page(None, limit, bank_account):
+	for _key, name in bank_queue.fetch_page(None, limit, bank_account, mine):
 		outcome = examine(name, ctx)
 		outcomes[outcome] = outcomes.get(outcome, 0) + 1
 		if outcome == "filed":
 			filed.append(ctx.last)
 		elif outcome == "needs_person" and ctx.last:
 			left.append(ctx.last)
-	remaining = bank_queue.remaining(bank_account)
+	remaining = bank_queue.remaining(bank_account, mine)
 	if remaining:
 		bank_queue.enqueue_sweep()
 	tiers = {t: sum(f["tier"] == t for f in filed) for t in logic.TIERS}
 	return {"examined": sum(outcomes.values()), "outcomes": outcomes, "filed": filed, "by_tier": tiers, "left": left,
 			"requeued": requeued, "remaining": remaining,
-			"needs_person": bank_queue.counts(bank_account).get(NEEDS_PERSON, frappe._dict(n=0)).n}
+			"needs_person": bank_queue.counts(bank_account, mine).get(NEEDS_PERSON, frappe._dict(n=0)).n}

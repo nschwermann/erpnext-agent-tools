@@ -1,0 +1,230 @@
+"""Personal money end to end: Plaid lines land in Money, transfers pair, suggestions learn, splits add up.
+
+    EAT_ERP_URL=http://127.0.0.1:8082 uv run pytest -m integration tests/integration/test_money_live.py
+
+Uses the fake Plaid of test_plaid_live.py; scratch sites only.
+"""
+
+import random
+
+import pytest
+
+from integration.test_agent_tools import admin, books, word  # noqa: F401
+from integration.test_company_scope_live import scratch  # noqa: F401
+from integration.test_plaid_live import assign, plaid, sync, synced  # noqa: F401
+
+pytestmark = pytest.mark.integration
+GROCER = f"CORNER GROCER {word()}"  # payee history is per payee: a fresh one each run
+
+
+def add(fake, key, amount, date, name, pfc=None):
+	t = {"transaction_id": f"tx-{key}-{fake.tag}-{len(fake.events)}", "account_id": f"{key}-{fake.tag}", "amount": amount,
+		 "date": date, "name": name, "merchant_name": name.title(), "pending": False,
+		 "personal_finance_category": {"detailed": pfc, "primary": (pfc or "").split("_")[0] or None} if pfc else None}
+	fake.events.append(("added", t))
+	return t
+
+
+def money_lines(admin, fake, key=None):
+	tx = admin.get_list("Money Transaction", filters={"plaid_transaction_id": ["like", f"tx-{key or '%'}-{fake.tag}-%"]},
+						fields=["name", "plaid_transaction_id", "account", "amount", "category", "suggested_category", "suggestion",
+								"reviewed", "transfer_pair", "payee"], order_by="plaid_transaction_id")
+	return {t["plaid_transaction_id"]: t for t in tx}
+
+
+@pytest.fixture(scope="module")
+def linked(admin, plaid):  # noqa: F811
+	plaid.accounts = [plaid.account("chk", "Checking", "3333", "depository", "checking", 5000.00),
+					  plaid.account("card", "Card", "4444", "credit", "credit card", 300.00)]
+	plaid.target = add(plaid, "card", 85.20, "2026-11-01", "TARGET", "GENERAL_MERCHANDISE_SUPERSTORES")
+	plaid.grocer = add(plaid, "card", 42.10, "2026-11-02", GROCER, "FOOD_AND_DRINK_GROCERIES")
+	plaid.pay_out = add(plaid, "chk", 187.40, "2026-11-05", "EXAMPLE BANK ONLINE PMT", "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT")
+	plaid.pay_in = add(plaid, "card", -187.40, "2026-11-06", "PAYMENT THANK YOU", "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT")
+	got = admin.call("agent_tools.plaid.finish", link_token="link-fake")["connections"]
+	name = got[0]["name"]
+	synced(admin, name)
+	assign(admin, name, chk={"money": 1}, card={"money": 1})
+	sync(admin, name)
+	return name
+
+
+def test_personal_lines_land_in_money_not_the_books(admin, plaid, linked):
+	lines = money_lines(admin, plaid)
+	assert len(lines) == 4
+	t = lines[plaid.target["transaction_id"]]
+	assert (t["amount"], t["payee"], t["reviewed"]) == (-85.20, "Target", 0)
+	assert lines[plaid.grocer["transaction_id"]]["suggested_category"] == "Groceries"
+	assert not admin.get_list("Bank Transaction", filters={"transaction_id": ["like", f"tx-%-{plaid.tag}-%"]})
+	accounts = {a["plaid_account_id"]: a for a in admin.get_list("Money Account", fields=["name", "kind", "on_budget", "plaid_account_id"])}
+	assert accounts[f"card-{plaid.tag}"]["kind"] == "Credit Card" and accounts[f"chk-{plaid.tag}"]["on_budget"] == 1
+
+
+def test_a_card_payment_pairs_with_its_checking_withdrawal(admin, plaid, linked):
+	lines = money_lines(admin, plaid)
+	out, into = lines[plaid.pay_out["transaction_id"]], lines[plaid.pay_in["transaction_id"]]
+	assert out["transfer_pair"] == into["name"] and into["transfer_pair"] == out["name"]
+	assert out["suggested_category"] == into["suggested_category"] == "Credit Card Payment"
+	assert admin.call("agent_tools.money.api.accept", names=[out["name"], into["name"]]) == 2
+
+
+def test_a_receipt_splits_across_categories(admin, plaid, linked):
+	t = money_lines(admin, plaid)[plaid.target["transaction_id"]]
+	admin.call("agent_tools.money.api.split", name=t["name"], splits=[
+		{"category": "Groceries", "amount": -55.00}, {"category": "Household Supplies", "amount": -30.20, "note": "toilet paper"}])
+	with pytest.raises(Exception):
+		admin.call("agent_tools.money.api.split", name=t["name"], splits=[
+			{"category": "Groceries", "amount": -55.00}, {"category": "Household Supplies", "amount": -30.00}])
+	o = admin.call("agent_tools.money.api.overview", "GET", month="2026-11")
+	spent = {r["category"]: r["amount"] for r in o["spending"]}
+	assert spent["Household Supplies"] <= -30.20 and spent["Groceries"] <= -55.00
+	assert "Credit Card Payment" not in [r["category"] for r in o["spending"] if r["kind"] != "Transfer"]
+
+
+def test_suggestions_learn_from_your_choices(admin, plaid, linked):
+	g = money_lines(admin, plaid)[plaid.grocer["transaction_id"]]
+	admin.call("agent_tools.money.api.categorize", names=[g["name"]], category="Household Supplies")  # the grocer, for supplies
+	again = add(plaid, "card", 18.40, "2026-11-20", GROCER, "FOOD_AND_DRINK_GROCERIES")
+	sync(admin, linked)
+	t = money_lines(admin, plaid)[again["transaction_id"]]
+	assert t["suggested_category"] == "Household Supplies" and "You chose it 1 of 1" in t["suggestion"]
+	assert t["name"] in {r["name"] for r in admin.call("agent_tools.money.api.inbox", "GET")}
+
+
+def test_the_agent_cannot_see_money(admin, linked, books):  # noqa: F811
+	keys = admin.call("agent_tools.api.provision_agent", email="money-probe@eat.localhost", full_name="Money Probe",
+					  company=books["company"])
+	from eat.erp.client import ERPClient, ERPError
+
+	agent = ERPClient(url=admin.url, api_key=keys["api_key"], api_secret=keys["api_secret"])
+	for call in (lambda: agent.get_list("Money Transaction"), lambda: agent.call("agent_tools.money.api.overview", "GET")):
+		with pytest.raises(ERPError) as e:
+			call()
+		assert e.value.status_code == 403
+
+
+# -- the business, and what the accountant sees ---------------------------------------------
+
+@pytest.fixture(scope="module")
+def accountant(admin):  # noqa: F811
+	"""An accountant: Accounts Manager and Accounts User, no Personal Finance."""
+	from eat.erp.client import ERPClient
+
+	email = "accountant-probe@eat.localhost"
+	if not admin.exists("User", {"name": email}):
+		admin.insert({"doctype": "User", "email": email, "first_name": "Accountant", "send_welcome_email": 0,
+					  "roles": [{"role": "Accounts Manager"}, {"role": "Accounts User"}]})
+	secret = admin.call("frappe.core.doctype.user.user.generate_keys", user=email)["api_secret"]
+	return ERPClient(url=admin.url, api_key=admin.get_doc("User", email)["api_key"], api_secret=secret)
+
+
+@pytest.fixture(scope="module")
+def with_business(admin, plaid, linked, books):  # noqa: F811
+	"""The business pays the personal card and sends a draw; a paycheck lands in checking."""
+	cents = random.randint(1, 99) / 100
+	plaid.card_paid, plaid.draw = 333 + cents, 1200 + cents
+	for amount, date in ((plaid.card_paid, "2026-11-10"), (plaid.draw, "2026-11-12")):
+		admin.insert({"doctype": "Bank Transaction", "docstatus": 1, "date": date, "bank_account": books["bank_account"],
+					  "withdrawal": amount, "description": f"OWNER {word()}"})
+	plaid.by_business = add(plaid, "card", -plaid.card_paid, "2026-11-11", "PAYMENT THANK YOU", "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT")
+	plaid.owner_draw = add(plaid, "chk", -plaid.draw, "2026-11-13", "BUSINESS CHECKING TRANSFER", "TRANSFER_IN_ACCOUNT_TRANSFER")
+	plaid.paycheck = add(plaid, "chk", -2350.00, "2026-11-14", "ACME PAYROLL", "INCOME_WAGES")
+	sync(admin, linked)
+	lines = money_lines(admin, plaid)
+	for key in ("by_business", "owner_draw", "paycheck"):
+		t = lines[getattr(plaid, key)["transaction_id"]]
+		assert admin.call("agent_tools.money.api.accept", names=[t["name"]]) == 1, (key, t)
+	return lines
+
+
+def test_money_from_the_business_is_linked_to_its_business_line(admin, plaid, with_business, books):  # noqa: F811
+	lines = money_lines(admin, plaid)
+	for key, amount in (("by_business", plaid.card_paid), ("owner_draw", plaid.draw)):
+		t = admin.get_doc("Money Transaction", lines[getattr(plaid, key)["transaction_id"]]["name"])
+		assert t["category"] == "Paid by Business" and t["business_line"], key
+		b = admin.get_doc("Bank Transaction", t["business_line"])
+		assert (b["bank_account"], b["withdrawal"]) == (books["bank_account"], amount)
+	assert admin.get_doc("Money Transaction", lines[plaid.paycheck["transaction_id"]]["name"])["category"] == "Paycheck"
+
+
+def test_the_accountant_sees_income_and_business_lines_and_nothing_else(admin, plaid, with_business, accountant):
+	from eat.erp.client import ERPError
+
+	got = accountant.call("frappe.desk.query_report.run", "GET", report_name="Owner Activity",
+						  filters='{"from_date": "2026-11-01", "to_date": "2026-11-30"}')
+	rows = [r for r in got["result"] if isinstance(r, dict) and r.get("date")]
+	mine = {(r["category"], round(r["amount"], 2)) for r in rows}
+	assert {("Paycheck", 2350.0), ("Paid by Business", plaid.card_paid), ("Paid by Business", plaid.draw)} <= mine
+	assert not {r["category"] for r in rows} & {"Groceries", "Household Supplies", "Credit Card Payment", "Shopping"}
+	assert set(rows[0]) <= {"date", "kind", "category", "payee", "account", "amount", "business_line", "business_account"}
+	for call in (lambda: accountant.get_list("Money Transaction"), lambda: accountant.get_list("Money Account"),
+				 lambda: accountant.call("agent_tools.money.api.overview", "GET"),
+				 lambda: accountant.call("frappe.desk.query_report.run", "GET", report_name="Upcoming Payments"),
+				 lambda: accountant.call("frappe.desk.query_report.run", "GET", report_name="Holdings"),
+				 lambda: accountant.call("frappe.desk.desk_page.getpage", "GET", name="money")):
+		with pytest.raises(ERPError) as e:
+			call()
+		assert e.value.status_code == 403
+	apps = [a["title"] for a in accountant.call("frappe.apps.get_apps", "GET")]
+	assert "Money" not in apps and "Business" in apps
+	business = accountant.call("agent_tools.business.overview", "GET")
+	assert business["company"] and not business["is_owner"] and "this_year" in business
+
+
+# -- System Manager without Personal Finance ---------------------------------------------------
+
+@pytest.fixture(scope="module")
+def system_manager(admin):  # noqa: F811
+	"""An accountant given System Manager: System Manager, Accounts Manager and Accounts User, no Personal Finance."""
+	from eat.erp.client import ERPClient
+
+	email = "sysmgr-probe@eat.localhost"
+	if not admin.exists("User", {"name": email}):
+		admin.insert({"doctype": "User", "email": email, "first_name": "System Manager", "send_welcome_email": 0,
+					  "roles": [{"role": "System Manager"}, {"role": "Accounts Manager"}, {"role": "Accounts User"}]})
+	secret = admin.call("frappe.core.doctype.user.user.generate_keys", user=email)["api_secret"]
+	return ERPClient(url=admin.url, api_key=admin.get_doc("User", email)["api_key"], api_secret=secret)
+
+
+def test_system_manager_alone_never_reaches_a_bank_connection(admin, plaid, linked, system_manager):
+	from eat.erp.client import ERPError
+
+	sm = system_manager
+	dates = {"start_date": "2026-01-01", "end_date": "2026-11-30"}
+	for call in (lambda: sm.get_list("Bank Connection"), lambda: sm.get_doc("Bank Connection", linked),
+				 lambda: sm.call("frappe.client.get_password", doctype="Bank Connection", name=linked, fieldname="access_token"),
+				 lambda: sm.call("agent_tools.plaid.suggest_ledgers", connection=linked),
+				 lambda: sm.call("agent_tools.plaid.investment_activity", connection=linked, **dates),
+				 lambda: sm.call("agent_tools.plaid.sync_now", connection=linked),
+				 lambda: sm.call("agent_tools.plaid.refresh_balances", connection=linked),
+				 lambda: sm.call("agent_tools.plaid.link_token")):
+		with pytest.raises(ERPError) as e:
+			call()
+		assert e.value.status_code == 403
+	# The owner still reads the token, and the Plaid reads that cost money or time take POST only.
+	assert admin.call("frappe.client.get_password", doctype="Bank Connection", name=linked, fieldname="access_token") == f"access-{plaid.tag}"
+	for method in ("agent_tools.plaid.investment_activity", "agent_tools.plaid.suggest_ledgers"):
+		with pytest.raises(ERPError):
+			admin.call(method, "GET", connection=linked, **dates)
+
+
+def test_moving_a_business_account_to_money_leaves_no_line_in_the_books(admin, plaid, linked, books):  # noqa: F811
+	import time
+
+	plaid.accounts.append(plaid.account("biz2", "Office Card", "5555"))
+	t = add(plaid, "biz2", 19.95, "2026-11-03", f"OFFICE {word()}")
+	sync(admin, linked)
+	assign(admin, linked, biz2={"company": books["company"], "import_from": "2026-11-01"})
+	admin.call("agent_tools.plaid.create_ledgers", connection=linked)
+	sync(admin, linked)
+	got = admin.get_list("Bank Transaction", filters={"transaction_id": t["transaction_id"]}, fields=["name", "docstatus"])
+	assert [g["docstatus"] for g in got] == [1]
+	row = next(r for r in admin.get_doc("Bank Connection", linked)["accounts"] if r["plaid_account_id"].startswith("biz2-"))
+	before = admin.get_doc("Bank Connection", linked)["last_synced"]
+	assert admin.call("agent_tools.plaid.move_account", connection=linked, row=row["name"], money=1) == {"cancelled": 1, "money": 1}
+	synced(admin, linked, before)
+	deadline = time.time() + 60
+	while admin.get_list("Bank Transaction", filters={"transaction_id": t["transaction_id"]}) and time.time() < deadline:
+		time.sleep(1)
+	assert not admin.get_list("Bank Transaction", filters={"transaction_id": t["transaction_id"]})  # cancelled and deleted
+	assert not admin.get_list("Deleted Document", filters={"deleted_doctype": "Bank Transaction", "deleted_name": got[0]["name"]})
+	assert t["transaction_id"] in money_lines(admin, plaid, "biz2")

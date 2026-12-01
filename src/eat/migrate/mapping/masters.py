@@ -53,10 +53,12 @@ def fiscal_years(snap: Snapshot) -> list[tuple[date, date]]:
     return out
 
 
-def plan_company(snap: Snapshot, plan: Plan, timezone: str) -> None:
+def plan_company(snap: Snapshot, plan: Plan, timezone: str, company_name: str | None = None,
+                 abbr: str | None = None) -> None:
+    """The company, named as in QBO unless `company_name` says otherwise."""
     info = snap.rows("CompanyInfo") or [{}]
-    name = snap.manifest["company"]
-    plan.company, plan.abbr = name, abbreviation(name)
+    name = company_name or snap.manifest["company"]
+    plan.company, plan.abbr = name, abbr or abbreviation(name)
     currency = snap.preferences.get("CurrencyPrefs", {}).get("HomeCurrency", {}).get("value", "USD")
     country = COUNTRIES.get((info[0].get("Country") or "US"), "United States")
     years = fiscal_years(snap)

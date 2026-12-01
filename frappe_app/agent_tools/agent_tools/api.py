@@ -109,15 +109,39 @@ def reject(names, note: str | None = None) -> list[dict]:
 
 @frappe.whitelist(methods=["GET"])
 def whoami() -> dict:
-	"""The caller and their roles, so a client can refuse to run an agent with a key that can write."""
-	return {"user": frappe.session.user, "roles": sorted(set(frappe.get_roles()) - {"All", "Guest", "Desk User"})}
+	"""The caller, their roles (so a client can refuse to run an agent with a key that can write) and the
+	companies they see."""
+	from agent_tools import scope
+
+	return {"user": frappe.session.user, "roles": sorted(set(frappe.get_roles()) - {"All", "Guest", "Desk User"}),
+			"companies": list(scope.companies()), "site": frappe.local.site}
+
+
+def limit_to_company(user: str, company: str):
+	"""Make `company` the only one `user` sees: one Company User Permission, applied to every doctype."""
+	if not frappe.db.exists("Company", company):
+		frappe.throw(_("No company named {0}").format(company))
+	for name in frappe.get_all("User Permission", filters={"user": user, "allow": "Company", "for_value": ["!=", company]},
+							   pluck="name"):
+		frappe.delete_doc("User Permission", name, ignore_permissions=True)
+	if not frappe.db.exists("User Permission", {"user": user, "allow": "Company", "for_value": company}):
+		frappe.get_doc({"doctype": "User Permission", "user": user, "allow": "Company", "for_value": company,
+						"apply_to_all_doctypes": 1, "is_default": 1}).insert(ignore_permissions=True)
 
 
 @frappe.whitelist(methods=["POST"])
-def provision_agent(email: str, full_name: str = "Agent") -> dict:
-	"""Create (or reset the keys of) an agent user: read-only Auditor plus Agent, nothing else."""
+def provision_agent(email: str, full_name: str = "Agent", company: str | None = None) -> dict:
+	"""Create (or reset the keys of) an agent user: read-only Auditor plus Agent, nothing else.
+	With `company`, the agent sees only that company (a site holding business and personal books, say).
+	Without it, an existing user keeps whatever company limit it has; otherwise `company` is required
+	when the site holds more than one company, so an agent never gets every company by default."""
 	frappe.only_for("System Manager")
-	if frappe.db.exists("User", email):
+	exists = frappe.db.exists("User", email)
+	limited = exists and frappe.db.exists("User Permission", {"user": email, "allow": "Company"})
+	if not company and not limited and frappe.db.count("Company") > 1:
+		frappe.throw(_("This site holds {0} companies: pass company, the one the agent works on.")
+					 .format(frappe.db.count("Company")))
+	if exists:
 		user = frappe.get_doc("User", email)
 		extra = {r.role for r in user.roles} - set(AGENT_ROLES)
 		if extra:
@@ -126,6 +150,10 @@ def provision_agent(email: str, full_name: str = "Agent") -> dict:
 		user = frappe.get_doc({"doctype": "User", "email": email, "first_name": full_name,
 							   "user_type": "System User", "send_welcome_email": 0}).insert()
 	user.add_roles(*AGENT_ROLES)
+	if company:
+		limit_to_company(email, company)
 	from frappe.core.doctype.user.user import generate_keys
 
-	return {"user": email, **generate_keys(email)}
+	frappe.local.cache.pop(("agent_tools_scope", email), None)
+	visible = frappe.get_all("User Permission", filters={"user": email, "allow": "Company"}, pluck="for_value")
+	return {"user": email, "companies": visible or "all", **generate_keys(email)}

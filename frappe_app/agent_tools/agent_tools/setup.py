@@ -47,6 +47,7 @@ INDEXES = {
 		["status", "date", "name"],              # list_bank_transactions
 		["deposit", "date"],                     # transfer mirrors: the opposite amount within 5 days
 		["withdrawal", "date"],
+		["transaction_id"],                      # bank feeds: a line already imported is never imported twice
 	],
 	"Sales Invoice": [["outstanding_amount", "docstatus"]],     # the engine's invoice-payment check, per line
 	"Purchase Invoice": [["outstanding_amount", "docstatus"]],
@@ -107,6 +108,8 @@ def custom_fields():
 ROLES = {
 	"Agent": "Reads the books and files Agent Proposals. Pair it with Auditor; never with a role that writes.",
 	"Agent Approver": "Approves or rejects Agent Proposals. Approval runs with this person's own permissions.",
+	"Personal Finance": "The owner's personal money: the Money page, balances, holdings and payments due. Never give it "
+						"to an accountant or an agent; they read the Owner Activity report.",
 }
 
 # Read access the Agent role adds on top of Auditor, which already covers the ledgers and reports.
@@ -166,7 +169,13 @@ def setup():
 	engine_user()
 	list_columns()
 	number_card()
+	from agent_tools.money import api as money
+
+	money.seed_categories()
 	frappe.db.commit()
+	from agent_tools import slim
+
+	slim.apply()  # only where site config has agent_tools_slim
 
 
 def after_install():

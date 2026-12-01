@@ -1,0 +1,30 @@
+{
+ "content": null,
+ "creation": "2026-11-30 12:00:00",
+ "docstatus": 0,
+ "doctype": "Page",
+ "icon": "briefcase",
+ "idx": 0,
+ "modified": "2026-11-30 12:00:00",
+ "modified_by": "Administrator",
+ "module": "Agent Tools",
+ "name": "business",
+ "owner": "Administrator",
+ "page_name": "business",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Accounts Manager"
+  },
+  {
+   "role": "Accounts User"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "Business"
+}

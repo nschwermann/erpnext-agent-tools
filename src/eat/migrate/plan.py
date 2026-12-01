@@ -5,8 +5,10 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import re
 from collections import Counter
 from pathlib import Path
+from urllib.parse import urlparse
 
 from ..qbo.extract import data_dir
 from .mapping import masters
@@ -14,9 +16,10 @@ from .ops import Plan
 from .snapshot import Snapshot
 
 
-def build(snap: Snapshot, timezone: str = "America/Chicago", include_transactions: bool = True) -> Plan:
+def build(snap: Snapshot, timezone: str = "America/Chicago", include_transactions: bool = True,
+          company_name: str | None = None, abbr: str | None = None) -> Plan:
     plan = Plan()
-    masters.plan_company(snap, plan, timezone)
+    masters.plan_company(snap, plan, timezone, company_name=company_name, abbr=abbr)
     masters.plan_accounts(snap, plan)
     masters.plan_parties(snap, plan)
     masters.plan_items(snap, plan)
@@ -31,6 +34,24 @@ def build(snap: Snapshot, timezone: str = "America/Chicago", include_transaction
 
 def run_dir(snap: Snapshot) -> Path:
     return data_dir() / "runs" / snap.realm_id / snap.path.name
+
+
+LOCAL_URL = "http://localhost:8080"
+
+
+def journal_path(run: Path, erp_url: str | None) -> Path:
+    """Where the applier records what it created on one ERPNext site.
+
+    One journal per target: a snapshot applied to a scratch site and then to production must not
+    share one, or the second apply would take the first site's documents as already created."""
+    if not erp_url:
+        return run / "journal.json"
+    host = urlparse(erp_url).netloc or erp_url
+    path = run / f"journal-{re.sub(r'[^A-Za-z0-9.-]', '_', host)}.json"
+    legacy = run / "journal.json"
+    if erp_url.rstrip("/") == LOCAL_URL and legacy.exists() and not path.exists():
+        legacy.rename(path)  # journals from before this change were all for the local site
+    return path
 
 
 def write(plan: Plan, snap: Snapshot) -> tuple[Path, str]:
