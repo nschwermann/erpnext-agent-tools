@@ -1,0 +1,70 @@
+{
+ "actions": [],
+ "creation": "2026-12-01 13:00:00",
+ "modified": "2026-12-01 18:00:00",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Money",
+ "name": "Money Budget",
+ "field_order": [
+  "month",
+  "category",
+  "amount",
+  "no_budget"
+ ],
+ "fields": [
+  {
+   "fieldname": "month",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "search_index": 1,
+   "description": "YYYY-MM. The amount holds from this month on, until a later month sets another.",
+   "label": "From Month"
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Link",
+   "options": "Money Category",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Category"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "non_negative": 1,
+   "description": "What the category may take in a month. 0: nothing at all; any spending is over.",
+   "label": "Amount"
+  },
+  {
+   "fieldname": "no_budget",
+   "fieldtype": "Check",
+   "label": "No Budget",
+   "description": "No budget from this month on: an earlier month's amount stops here."
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "month",
+ "sort_order": "DESC",
+ "permissions": [
+  {
+   "role": "Personal Finance",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  }
+ ],
+ "naming_rule": "By script",
+ "description": "A category's monthly budget, from a month on.",
+ "title_field": "category"
+}

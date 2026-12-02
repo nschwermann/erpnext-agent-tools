@@ -830,8 +830,10 @@ def refresh_details(name: str) -> dict:
 		for h in held:
 			r = rows.get(h["plaid_account_id"])
 			if r:
-				frappe.get_doc({"doctype": "Bank Holding", "connection": name, "company": r.company,
-								"account": f"{doc.institution_name} {_label(r)}", **h}).insert(ignore_permissions=True)
+				row = frappe.get_doc({"doctype": "Bank Holding", "connection": name, "company": None if r.status == MONEY else r.company,
+									  "account": f"{doc.institution_name} {_label(r)}", **h})
+				row.dont_update_if_missing = ["company"]  # personal: no company, not the user's default one
+				row.insert(ignore_permissions=True)
 	frappe.db.set_value(DOCTYPE, name, {"details_refreshed": now, "details_error": "\n".join(problems) or None,
 										"needs_consent": int(consent)}, update_modified=False)
 	frappe.db.commit()

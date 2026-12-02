@@ -253,6 +253,26 @@ def estimate_payment(txns: list[dict]) -> dict | None:
 			"interest_rate": None, "payment_source": "Estimated from payments"}
 
 
+def loan_payment(plaid_payment, last_payment, observed: dict | None = None,
+				 source: str | None = None) -> tuple[float | None, str | None, str | None]:
+	"""(amount, where it came from, a note) for a loan's monthly payment: what actually leaves the
+	account each month.
+
+	Plaid's figure for a mortgage (`next_monthly_payment`) is often principal and interest only;
+	the bank takes escrow (taxes, insurance) on top. So the payment the person was seen making each
+	month (`observed`: {amount, account}) wins when it is larger; else Plaid's last payment when it is
+	larger than the next one; else Plaid's figure as it came."""
+	plaid = float(plaid_payment or 0)
+	last = float(last_payment or 0)
+	if observed and float(observed.get("amount") or 0) > plaid + 0.005:
+		note = f"Plaid says {plaid:,.2f}, likely before escrow" if plaid else None
+		where = f" from {observed['account']}" if observed.get("account") else ""
+		return round(float(observed["amount"]), 2), f"Your monthly payments{where}", note
+	if last > plaid + 0.005:
+		return round(last, 2), "Plaid's last payment", (f"Plaid's next payment says {plaid:,.2f}" if plaid else None)
+	return (plaid or None), source, None
+
+
 def holdings(resp: dict) -> list[dict]:
 	"""Rows for each position from /investments/holdings/get: security, quantity, value, cost basis."""
 	securities = {s["security_id"]: s for s in resp.get("securities") or []}
