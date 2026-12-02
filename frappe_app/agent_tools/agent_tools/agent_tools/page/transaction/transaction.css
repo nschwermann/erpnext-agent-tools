@@ -1,0 +1,42 @@
+/* A transaction (page/transaction). Frappe's theme variables only, so it follows light and dark. */
+.txn-view { max-width: 980px; margin: 0 auto; padding: 4px 0 40px; }
+.txn-view .txn-card { border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-bg); padding: 16px 18px; margin-bottom: 14px; }
+.txn-view .txn-card h5 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.txn-view .txn-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.txn-view .txn-title { min-width: 0; flex: 1; }
+.txn-view .txn-title h3 { margin: 6px 0 4px; font-size: 22px; font-weight: 600; word-break: break-word; }
+.txn-view .txn-kind { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text-muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.txn-view .txn-kind .indicator-pill { text-transform: none; letter-spacing: 0; }
+.txn-view .txn-voucher { font-size: 12px; color: var(--text-muted); }
+.txn-view .txn-voucher a { color: var(--text-muted); text-decoration: underline; text-decoration-style: dotted; }
+.txn-view .txn-total { text-align: right; }
+.txn-view .txn-amount { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.txn-view .txn-label { color: var(--text-muted); font-size: 12px; margin-bottom: 2px; }
+.txn-view .txn-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px 20px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-color); }
+.txn-view .txn-fact { min-width: 0; overflow-wrap: anywhere; }
+.txn-view .txn-memo { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--subtle-fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+.txn-view .txn-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.txn-view .txn-table th { text-align: left; font-weight: 500; font-size: 12px; color: var(--text-muted); padding: 6px 8px; border-bottom: 1px solid var(--border-color); }
+.txn-view .txn-table td { padding: 8px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+.txn-view .txn-table tfoot td { border-bottom: 0; font-weight: 600; }
+.txn-view .txn-table .amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.txn-view .txn-table .txn-n { width: 28px; color: var(--text-muted); }
+.txn-view .txn-desc { color: var(--text-muted); overflow-wrap: anywhere; }
+.txn-view .txn-sub { color: var(--text-muted); font-size: 11px; }
+.txn-view .txn-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border-color); }
+.txn-view .txn-row:last-child { border-bottom: 0; }
+.txn-view .txn-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.txn-view .txn-row .amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.txn-view .txn-when { color: var(--text-muted); white-space: nowrap; font-size: 12px; }
+.txn-view .txn-muted { color: var(--text-muted); font-size: 12px; }
+.txn-view .txn-proposal { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 4px 0 10px; }
+.txn-view .txn-proposal + .txn-proposal { border-top: 1px solid var(--border-color); padding-top: 10px; }
+.txn-view .txn-proposal-text { font-weight: 500; }
+.txn-view .txn-files { display: flex; flex-wrap: wrap; gap: 8px; }
+.txn-view .txn-file { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-color); }
+.txn-view .txn-file:hover { background: var(--subtle-fg); text-decoration: none; }
+.txn-view .txn-foot { font-size: 12px; text-align: center; }
+.txn-view .txn-empty { padding: 48px 16px; text-align: center; color: var(--text-muted); }
+@media (max-width: 640px) {
+	.txn-view .txn-total { text-align: left; }
+}

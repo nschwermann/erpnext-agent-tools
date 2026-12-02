@@ -14,6 +14,8 @@ install and after every migrate, so an upgrade that brings a module or job back 
 - **Jobs**: each one stopped is a job the 6-hourly tick no longer runs.
 - **Onboarding**: every "Getting started" checklist is marked done (they cover hidden modules).
 - **Landing page**: Accounting, with ERPNext's Home hidden; its widgets read orders and stock.
+- **Business sidebar**: the Accounts sidebar drops payment entries, purchase invoices and budgeting,
+  and gains the Business and Banking pages (`business_sidebar`).
 """
 
 import frappe
@@ -37,6 +39,23 @@ HIDDEN_MODULES = [
 LANDING = "Accounting"
 HIDDEN_WORKSPACES = ["Home"]
 DROPPED_BLOCKS = {"ERPNext Settings": [("chart", "Top Customers")]}  # from Delivery Notes
+
+# The business side (the Accounts sidebar, where the books open): what an owner coming from QuickBooks
+# doesn't use is hidden (payment entries, purchase invoices, budgeting), and the Business and Banking
+# pages are added under Home. Navigation only: the doctypes still open from links and search, and the
+# agent's Record Payment proposals still create Payment Entries.
+HIDDEN_WORKSPACES += ["Payments"]  # payment entry totals and charts
+DROPPED_BLOCKS.update({
+	"Accounting": [("number_card", "Total Incoming Bills"), ("number_card", "Total Incoming Payment")],
+	"Financial Reports": [("chart", "Budget Variance")],
+})
+BUSINESS_SIDEBAR = "Accounts"
+BUSINESS_HIDDEN = {
+	("DocType", "Purchase Invoice"), ("DocType", "Payment Entry"), ("DocType", "Budget"),
+	("DocType", "Cost Center Allocation"), ("DocType", "Monthly Distribution"), ("Report", "Budget Variance Report"),
+}
+BUSINESS_HIDDEN_SECTIONS = {"Budgeting"}
+BUSINESS_PAGES = [("Business", "business", "briefcase"), ("Banking", "bank-register", "bank")]  # label, page, icon
 
 # Scheduled jobs for hidden features, by method prefix.
 STOPPED_JOBS = (
@@ -68,6 +87,7 @@ def apply():
 	stop_jobs()
 	finish_onboarding()
 	workspaces()
+	business_sidebar()
 	frappe.db.set_single_value("System Settings", "enable_telemetry", 0)
 	frappe.db.commit()
 	frappe.clear_cache()
@@ -112,6 +132,37 @@ def workspaces():
 		kept = [b for b in content if (b.get("type"), (b.get("data") or {}).get(f"{b.get('type')}_name")) not in blocks]
 		if len(kept) != len(content):
 			_customize(name, content=json.dumps(kept))
+
+
+def business_sidebar():
+	"""Arrange the Accounts sidebar for the business, in the site's layer (Custom Sidebar), which
+	upgrades leave alone: hide BUSINESS_HIDDEN and the budgeting section, and add BUSINESS_PAGES after
+	Home. Starts from the layer as it stands, so whatever else the site arranged is kept; saves only
+	when something changes. A person's own arrangement, if they made one, still wins for them."""
+	try:
+		from frappe.desk.doctype.custom_sidebar.custom_sidebar import layer_arrangement, save_site_sidebar
+	except ImportError:  # a Frappe without module sidebars
+		return
+	if not frappe.db.exists("Module Def", BUSINESS_SIDEBAR):
+		return
+	rows = layer_arrangement(BUSINESS_SIDEBAR, None)
+	if not rows:
+		return
+	changed = False
+	for row in rows:
+		hide = ((row.get("link_type"), row.get("link_to")) in BUSINESS_HIDDEN if row.get("type") == "Link"
+				else row.get("type") == "Section Break" and row.get("label") in BUSINESS_HIDDEN_SECTIONS)
+		if hide and not row.get("hidden"):
+			row["hidden"], changed = 1, True
+	at = next((i + 1 for i, r in enumerate(rows) if r.get("link_type") == "Workspace" and r.get("link_to") == LANDING), 0)
+	for label, page, icon in BUSINESS_PAGES:
+		if not frappe.db.exists("Page", page) or any(r.get("link_type") == "Page" and r.get("link_to") == page for r in rows):
+			continue
+		rows.insert(at, {"type": "Link", "label": label, "link_type": "Page", "link_to": page, "icon": icon,
+						 "added": 1, "child": 0, "hidden": 0})
+		at, changed = at + 1, True
+	if changed:
+		save_site_sidebar(BUSINESS_SIDEBAR, rows)
 
 
 def _customize(workspace, **values):

@@ -59,7 +59,7 @@ def books(admin, tmp_path_factory):
     # The first company: a site may also hold a second (test_company_scope_live adds one).
     company = admin.get_list("Company", order_by="creation asc", limit=1)[0]["name"]
     leaf = {"company": company, "is_group": 0, "disabled": 0}
-    bank_gl = admin.get_list("Account", filters={**leaf, "account_type": "Bank"}, limit=1)[0]["name"]
+    bank_gl = admin.get_list("Account", filters={**leaf, "account_type": "Bank", "root_type": "Asset"}, order_by="creation asc", limit=1)[0]["name"]
     expense = admin.get_list("Account", filters={**leaf, "root_type": "Expense", "account_type": ""}, limit=1)[0]["name"]
     from eat.bank import bank_account_for
     bank_account = bank_account_for(admin, bank_gl)  # the one already on this ledger account, or a new one

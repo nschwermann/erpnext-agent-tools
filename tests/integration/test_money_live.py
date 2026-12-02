@@ -228,3 +228,171 @@ def test_moving_a_business_account_to_money_leaves_no_line_in_the_books(admin, p
 	assert not admin.get_list("Bank Transaction", filters={"transaction_id": t["transaction_id"]})  # cancelled and deleted
 	assert not admin.get_list("Deleted Document", filters={"deleted_doctype": "Bank Transaction", "deleted_name": got[0]["name"]})
 	assert t["transaction_id"] in money_lines(admin, plaid, "biz2")
+
+
+# -- the Money app's figures, bills and gates --------------------------------------------------
+
+def test_income_counts_pay_and_lists_its_lines_but_never_the_business(admin, plaid, with_business):
+	lines = money_lines(admin, plaid)
+	paycheck, draw = (lines[getattr(plaid, k)["transaction_id"]]["name"] for k in ("paycheck", "owner_draw"))
+	income = admin.call("agent_tools.money.api.transactions", "GET", month="2026-11", bucket="income", with_total=1)
+	business = admin.call("agent_tools.money.api.transactions", "GET", month="2026-11", bucket="business", with_total=1)
+	assert paycheck in {r["name"] for r in income["rows"]} and draw not in {r["name"] for r in income["rows"]}
+	assert draw in {r["name"] for r in business["rows"]}
+	o = admin.call("agent_tools.money.api.overview", "GET", month="2026-11")
+	assert o["income"] == income["total"] and o["business_in"] >= plaid.draw
+	spending = admin.call("agent_tools.money.api.transactions", "GET", month="2026-11", bucket="spending", with_total=1)
+	assert round(-spending["total"], 2) == o["spent"]  # the figure and the lines behind it agree
+	assert not {"Credit Card Payment", "Paycheck", "Paid by Business"} & {r["category"] for r in spending["rows"]}
+	split = admin.call("agent_tools.money.api.transactions", "GET", month="2026-11", category="Household Supplies", search="Target")
+	assert any(r["part"] == -30.20 and r["amount"] == -85.20 for r in split)  # a split line counts only its part
+
+
+def test_a_mortgage_bill_is_what_leaves_checking_escrow_included(admin, plaid, linked):
+	from datetime import date, timedelta
+
+	from integration.test_plaid_live import refreshed
+
+	today = date.today()
+	plaid.accounts.append(plaid.account("home", "Mortgage", "7777", "loan", "mortgage", 250000.00))
+	plaid.liabilities = {"mortgage": [{"account_id": f"home-{plaid.tag}", "next_monthly_payment": 1210.37, "last_payment_amount": 1210.37,
+									   "next_payment_due_date": str(today + timedelta(days=5)), "interest_rate": {"percentage": 3.0}}]}
+	lender = f"BANK {plaid.tag.upper()} MORTGAGE"  # the bank holding the loan, as the payee
+	for days in (26, 56, 86):
+		add(plaid, "chk", 1987.65, str(today - timedelta(days=days)), lender, "LOAN_PAYMENTS_MORTGAGE_PAYMENT")
+	sync(admin, linked)
+	assign(admin, linked, home={"money": 1})
+	refreshed(admin, linked)
+	bills = admin.call("agent_tools.money.api.bills", "GET", days=30)["bills"]
+	home = next(b for b in bills if plaid.tag in b["name"] and "Mortgage" in b["name"])
+	assert home["amount"] == 1987.65 and home["source"].startswith("Your monthly payments") and "1,210.37" in home["note"]
+	assert lender.title() not in {b["name"] for b in bills}  # the loan's payments are its bill, not a second one
+	report = admin.call("frappe.desk.query_report.run", "GET", report_name="Upcoming Payments", filters='{"company": "Personal"}')
+	assert any(r.get("minimum_payment") == 1987.65 for r in report["result"] if isinstance(r, dict) and plaid.tag in (r.get("account") or ""))
+
+
+def test_investment_accounts_show_with_their_balance_and_positions(admin, plaid, linked, books):  # noqa: F811
+	from integration.test_plaid_live import refreshed
+
+	plaid.accounts += [plaid.account("ira", "SEP-IRA", "5151", "investment", "sep ira", 1003.10),
+					   plaid.account("brk", "Individual", "5252", "investment", "brokerage", 38.76)]
+	plaid.holdings = {"holdings": [{"account_id": f"ira-{plaid.tag}", "security_id": "s1", "quantity": 4, "institution_price": 250.00,
+									"institution_value": 1000.00, "cost_basis": 800.00}],
+					  "securities": [{"security_id": "s1", "name": "Total Market Index", "ticker_symbol": "VTI", "type": "etf"}]}
+	sync(admin, linked)
+	assign(admin, linked, ira={"money": 1}, brk={"money": 1})
+	refreshed(admin, linked)
+	# Personal: no company, even though Frappe fills an empty company with the default one on insert.
+	assert [h["company"] for h in admin.get_list("Bank Holding", filters={"connection": linked}, fields=["company"])] == [None]
+	got = admin.call("agent_tools.money.api.holdings", "GET")
+	mine = {a["mask"]: a for a in got["accounts"] if a["connection"] == linked}
+	assert (mine["5151"]["balance"], mine["5151"]["held"], mine["5151"]["other"], mine["5151"]["gain"]) == (1003.10, 1000.00, 3.10, 200.00)
+	assert [h["ticker"] for h in mine["5151"]["holdings"]] == ["VTI"]
+	assert (mine["5252"]["balance"], mine["5252"]["holdings"], mine["5252"]["institution"]) == (38.76, [], mine["5151"]["institution"])
+	assert got["total"] == pytest.approx(admin.call("agent_tools.money.api.overview", "GET")["investments"])  # the dashboard's figure
+	# The Holdings report splits Personal from Business by the account, not by the holding's company:
+	# a personal holding that carries a company (as Frappe's default once filled in) stays Personal.
+	[held] = admin.get_list("Bank Holding", filters={"connection": linked}, fields=["name"])
+	admin.update("Bank Holding", held["name"], {"company": books["company"]})
+	assert admin.get_doc("Bank Holding", held["name"])["company"] == books["company"]  # the old filter would call it Business
+	assert [h["ticker"] for a in admin.call("agent_tools.money.api.holdings", "GET")["accounts"]
+			if a["connection"] == linked for h in a["holdings"]] == ["VTI"]  # the Money page ignores the company too
+	ira = f"{mine['5151']['institution']} SEP-IRA"
+	for company, expect in (("Personal", 1), ("Business", 0)):
+		r = admin.call("frappe.desk.query_report.run", "GET", report_name="Holdings", filters='{"company": "%s"}' % company)
+		assert sum(1 for x in r["result"] if isinstance(x, dict) and (x.get("account") or "").startswith(ira)) == expect, company
+
+
+READS = ["overview", "accounts", "bills", "holdings", "trend", "budget", "transactions", "inbox", "waiting", "categories",
+		 "money_accounts", "bank_logins"]
+WRITES = [("save_category", {"category_name": "Probe"}), ("set_note", {"name": "x", "notes": "x"}),
+		  ("categorize", {"names": ["x"], "category": "Groceries"}), ("unreview", {"name": "x"}),
+		  ("assign_account", {"connection": "x", "row": "x", "to": "money"}),
+		  ("set_budget", {"month": "2026-12", "amounts": {"Groceries": 1}})]
+
+
+def test_the_money_app_is_for_the_owner_alone(admin, accountant, system_manager):  # noqa: F811
+	from eat.erp.client import ERPError
+
+	for who in (accountant, system_manager):
+		for method in READS:
+			with pytest.raises(ERPError) as e:
+				who.call(f"agent_tools.money.api.{method}", "GET")
+			assert e.value.status_code == 403, method
+		for method, args in WRITES:
+			with pytest.raises(ERPError) as e:
+				who.call(f"agent_tools.money.api.{method}", **args)
+			assert e.value.status_code == 403, method
+	for method in READS:  # reads are GET only
+		with pytest.raises(ERPError):
+			admin.call(f"agent_tools.money.api.{method}")
+	got = admin.call("agent_tools.money.api.accounts", "GET")
+	assert {g["kind"] for g in got["groups"]} <= {"Cash", "Credit Card", "Loan", "Investment"}
+	assert len(admin.call("agent_tools.money.api.trend", "GET", months=3, month="2026-11")) == 3
+
+
+def test_the_owner_assigns_a_new_account_from_money(admin, plaid, linked):
+	from eat.erp.client import ERPError
+
+	plaid.accounts.append(plaid.account("sav", "Savings", "8888", "depository", "savings", 1200.00))
+	t = add(plaid, "sav", -15.00, "2026-11-15", "INTEREST PAID", "INCOME_INTEREST_EARNED")
+	sync(admin, linked)
+	logins = admin.call("agent_tools.money.api.bank_logins", "GET")
+	login = next(c for c in logins["logins"] if c["name"] == linked)
+	row = next(a for a in login["accounts"] if a["account_name"].startswith("Savings"))
+	assert row["status"] == "Unassigned" and row["choice"] is None and logins["companies"]
+	before = admin.get_doc("Bank Connection", linked)["last_synced"]
+	assert admin.call("agent_tools.money.api.assign_account", connection=linked, row=row["name"], to="money") == {"status": "Money"}
+	synced(admin, linked, before)
+	assert t["transaction_id"] in money_lines(admin, plaid, "sav")  # its history came into Money
+	with pytest.raises(ERPError) as e:  # out of Money is on the bank connection (Advanced): its lines stay in Money
+		admin.call("agent_tools.money.api.assign_account", connection=linked, row=row["name"], to="ignore")
+	assert "Advanced" in str(e.value)
+
+
+def test_a_budget_holds_from_its_month_and_counts_what_the_month_spent(admin, plaid, linked):
+	"""A month far from the other tests' lines: a budget set in it, the next month inheriting it, and
+	its spent the same figure as the month's spending by category."""
+	from eat.erp.client import ERPError
+
+	year = random.randint(2040, 2099)  # a month of its own each run: budgets and lines stay on the site
+	month, after = f"{year}-03", f"{year}-04"
+	add(plaid, "card", 61.50, f"{month}-04", GROCER, "FOOD_AND_DRINK_GROCERIES")
+	add(plaid, "card", 30.00, f"{month}-09", f"DINER {plaid.tag}", "FOOD_AND_DRINK_RESTAURANT")
+	sync(admin, linked)
+	got = money_lines(admin, plaid)
+	admin.call("agent_tools.money.api.categorize", names=[r["name"] for r in got.values() if r["payee"] == GROCER.title()
+															and not r["reviewed"]], category="Groceries")
+	diner = [r["name"] for r in got.values() if r["payee"].startswith("Diner") and not r["reviewed"]]
+	admin.call("agent_tools.money.api.categorize", names=diner, category="Restaurants")
+	b = admin.call("agent_tools.money.api.set_budget", month=month, amounts={"Groceries": 50, "Restaurants": 40})
+	rows = {r["category"]: r for r in b["rows"]}
+	assert (rows["Groceries"]["spent"], rows["Groceries"]["status"]) == (61.50, "over")
+	assert rows["Restaurants"]["left"] == 10.00 and rows["Restaurants"]["status"] != "over"  # a future month: none of it gone yet
+	o = admin.call("agent_tools.money.api.overview", "GET", month=month)
+	assert o["budget"]["spent"] == round(o["spent"] + o["refunds"], 2) == 91.50  # the month's spending, before refunds
+	assert o["budget"]["budgeted"] >= 90
+	nxt = admin.call("agent_tools.money.api.budget", "GET", month=after)
+	held = {r["category"]: r for r in nxt["rows"]}
+	assert (held["Groceries"]["budget"], held["Groceries"]["since"], held["Groceries"]["spent"]) == (50, month, 0)
+	assert nxt["history_months"][-1] == month and held["Groceries"]["history"][-1] == 61.50
+	add(plaid, "card", 12.00, f"{after}-02", GROCER, "FOOD_AND_DRINK_GROCERIES")
+	sync(admin, linked)
+	admin.call("agent_tools.money.api.categorize", names=[r["name"] for r in money_lines(admin, plaid).values()
+														   if r["payee"] == GROCER.title() and not r["reviewed"]], category="Groceries")
+
+	def april():
+		return {r["category"]: r for r in admin.call("agent_tools.money.api.budget", "GET", month=after)["rows"]}["Groceries"]
+
+	admin.call("agent_tools.money.api.set_budget", month=after, amounts={"Groceries": 0})  # $0 from April: nothing allowed
+	assert (april()["budget"], april()["status"], april()["left"]) == (0, "over", -12.00)
+	admin.call("agent_tools.money.api.set_budget", month=after, amounts={"Groceries": None})  # no budget from April: March's stops
+	assert (april()["budget"], april()["status"], april()["since"]) == (None, "unbudgeted", None)
+	assert {r["category"]: r["budget"] for r in admin.call("agent_tools.money.api.budget", "GET", month=month)["rows"]}["Groceries"] == 50
+	admin.call("agent_tools.money.api.set_budget", month=after, amounts={"Groceries": 45})
+	assert (april()["budget"], april()["since"]) == (45, after)
+	for bad in ({"Paycheck": 10}, {"Groceries": -5}, {"Groceries": "lots"}):
+		with pytest.raises(ERPError):
+			admin.call("agent_tools.money.api.set_budget", month=month, amounts=bad)
+	with pytest.raises(ERPError):
+		admin.call("agent_tools.money.api.set_budget", month=f"{year}-3", amounts={"Groceries": 5})

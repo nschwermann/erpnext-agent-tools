@@ -24,7 +24,8 @@ add_to_apps_screen = [
 # frappe.client.get_password also checks read permission on the document (overrides.py).
 override_whitelisted_methods = {"frappe.client.get_password": "agent_tools.overrides.get_password"}
 
-app_include_js = ["/assets/agent_tools/js/review.js", "/assets/agent_tools/js/bank_connect.js", "/assets/agent_tools/js/home.js"]
+app_include_js = ["/assets/agent_tools/js/review.js", "/assets/agent_tools/js/bank_connect.js", "/assets/agent_tools/js/home.js",
+				  "/assets/agent_tools/js/banking.js"]
 app_include_css = ["/assets/agent_tools/css/agent_tools.css"]
 
 # The payee index learns from every submitted or cancelled journal entry.

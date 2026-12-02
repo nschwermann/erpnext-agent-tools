@@ -1,0 +1,71 @@
+/* Banking (page/bank_register). Frappe's theme variables only, so it follows light and dark. */
+.bank-register { padding: 4px 0 40px; }
+.bank-register .br-accounts { display: flex; gap: 12px; overflow-x: auto; padding: 2px 2px 12px; margin-bottom: 8px; scroll-snap-type: x proximity; }
+.bank-register .br-account {
+	flex: 0 0 236px; display: flex; flex-direction: column; gap: 4px; text-align: left; cursor: pointer;
+	border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-bg); color: var(--text-color);
+	padding: 12px 14px; scroll-snap-align: start; transition: border-color .15s ease, box-shadow .15s ease;
+}
+.bank-register .br-account:hover { border-color: var(--gray-500); }
+.bank-register .br-account:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.bank-register .br-account.active { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary), var(--shadow-sm); }
+.bank-register .br-acc-top { display: flex; align-items: center; gap: 8px; }
+.bank-register .br-acc-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-register .br-acc-sub { color: var(--text-muted); font-size: 12px; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-register .br-acc-bal { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-muted); }
+.bank-register .br-acc-bal span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-register .br-acc-bal b { color: var(--text-color); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bank-register .br-acc-foot { margin-top: 4px; font-size: 11px; color: var(--text-muted); }
+.bank-register .br-acc-foot.br-off { color: var(--red-600); }
+
+.bank-register .br-summary {
+	display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 10px;
+	border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-bg);
+}
+.bank-register .br-label { color: var(--text-muted); font-size: 12px; }
+.bank-register .br-figure { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bank-register .br-arrow { color: var(--text-muted); font-size: 18px; padding-bottom: 3px; }
+.bank-register .br-range { margin-left: auto; text-align: right; color: var(--text-muted); font-size: 12px; }
+
+.bank-register .br-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.bank-register .br-chip {
+	display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; font-size: 12px; cursor: pointer;
+	border: 1px solid var(--border-color); border-radius: 999px; background: var(--card-bg); color: var(--text-muted);
+}
+.bank-register .br-chip b { color: var(--text-color); font-weight: 600; }
+.bank-register .br-chip .indicator { margin: 0; }
+.bank-register .br-chip.active { background: var(--subtle-fg); border-color: var(--gray-500); color: var(--text-color); }
+
+.bank-register .br-table-wrap { border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-bg); overflow-x: auto; transition: opacity .15s; }
+.bank-register .br-table-wrap.br-loading { opacity: .5; }
+.bank-register .br-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bank-register .br-table th {
+	text-align: left; padding: 9px 12px; white-space: nowrap; font-size: 12px; font-weight: 500;
+	color: var(--text-muted); background: var(--subtle-fg); border-bottom: 1px solid var(--border-color);
+}
+.bank-register .br-table th:first-child { border-top-left-radius: 12px; }
+.bank-register .br-table th:last-child { border-top-right-radius: 12px; }
+.bank-register .br-table td { padding: 9px 12px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+.bank-register .br-table tbody tr:last-child td { border-bottom: 0; }
+.bank-register .br-table tbody tr { cursor: pointer; }
+.bank-register .br-table tbody tr:hover td { background: var(--subtle-accent); }
+.bank-register .br-table .amt { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bank-register .br-table .br-bal { color: var(--text-muted); }
+.bank-register .br-table .br-date, .bank-register .br-table .br-status { white-space: nowrap; }
+.bank-register .br-table .br-payee { min-width: 170px; }
+.bank-register .br-table .br-payee a { color: var(--text-color); font-weight: 500; overflow-wrap: anywhere; }
+.bank-register .br-table .br-sub { color: var(--text-muted); font-size: 11px; margin-top: 2px; }
+.bank-register .br-table .br-cat { min-width: 120px; }
+.bank-register .br-table .br-clip { display: block; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.bank-register .br-table .br-split { border-bottom: 1px dotted var(--text-muted); }
+.bank-register .br-table tr.br-bank-only td { background: var(--subtle-fg); }
+.bank-register .br-table tr.br-bank-only:hover td { background: var(--subtle-accent); }
+.bank-register .br-table tr.br-bank-only .br-payee a { font-weight: 400; }
+.bank-register .br-more { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 14px 0; }
+.bank-register .br-empty { padding: 32px 16px; text-align: center; color: var(--text-muted); }
+@media (max-width: 1100px) { .bank-register .br-hide-md { display: none; } }
+@media (max-width: 700px) {
+	.bank-register .br-hide-sm { display: none; }
+	.bank-register .br-account { flex-basis: 200px; }
+	.bank-register .br-range { margin-left: 0; text-align: left; }
+}

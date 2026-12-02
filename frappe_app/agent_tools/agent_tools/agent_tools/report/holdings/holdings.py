@@ -8,10 +8,13 @@ from frappe.utils import flt
 def execute(filters=None):
 	filters = filters or {}
 	where = {"account": filters["account"]} if filters.get("account") else {}
-	if filters.get("company") == "Personal":
-		where["company"] = ("is", "not set")  # personal accounts live in Money, with no company
-	elif filters.get("company") == "Business":
-		where["company"] = ("is", "set")
+	if filters.get("company") in ("Personal", "Business"):
+		# Personal: the accounts in Money, by Plaid id. Not by an empty company: Frappe once filled
+		# the default company into personal holdings on insert.
+		money = frappe.get_all("Bank Connection Account", {"parenttype": "Bank Connection", "status": "Money"},
+							   pluck="plaid_account_id", limit_page_length=0)
+		money = [m for m in money if m] or [""]
+		where["plaid_account_id"] = ("in" if filters["company"] == "Personal" else "not in", money)
 	rows = frappe.get_all("Bank Holding", where, ["account", "company", "security", "ticker", "security_type", "quantity", "price",
 												  "value", "cost_basis", "gain", "as_of"], order_by="value desc", limit_page_length=0)
 	total = sum(flt(r.value) for r in rows)

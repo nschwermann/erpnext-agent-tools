@@ -177,6 +177,20 @@ def test_a_loan_payment_is_estimated_from_its_payments_when_plaid_has_none():
 	assert feeds.estimate_payment([]) is None
 
 
+def test_a_mortgage_payment_is_what_leaves_the_account_not_plaids_principal_and_interest():
+	seen = {"amount": 1987.65, "account": "Example Checking 1111"}
+	amount, source, note = feeds.loan_payment(1210.37, 1210.37, seen, "Plaid")
+	assert (amount, source) == (1987.65, "Your monthly payments from Example Checking 1111")
+	assert "1,210.37" in note
+	# Nothing seen in Money: Plaid's last payment, when it is the larger one.
+	assert feeds.loan_payment(1210.37, 1987.65, None, "Plaid")[:2] == (1987.65, "Plaid's last payment")
+	# Plaid's figure stands when nothing larger is known, or what was seen is smaller (an extra payment once).
+	assert feeds.loan_payment(1210.37, 1210.37, None, "Plaid") == (1210.37, "Plaid", None)
+	assert feeds.loan_payment(1800.00, 0, {"amount": 900.00}, "Plaid") == (1800.00, "Plaid", None)
+	assert feeds.loan_payment(None, None, {"amount": 400.0}, None)[0] == 400.0  # a loan Plaid has no details for
+	assert feeds.loan_payment(None, None, None, None) == (None, None, None)
+
+
 def test_holdings_join_their_security():
 	resp = {"holdings": [{"account_id": "ira", "security_id": "s1", "quantity": 10, "institution_price": 500.0,
 						  "institution_value": 5000.0, "cost_basis": 4000.0, "institution_price_as_of": "2026-11-27"}],
