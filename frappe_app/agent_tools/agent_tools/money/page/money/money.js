@@ -815,9 +815,13 @@
 				if (!groups.has(key)) groups.set(key, []);
 				groups.get(key).push(r);
 			}
-			const suggested = rows.filter((r) => r.suggested_category);
-			const $top = $(`<div class="mny-review-top"><span class="mny-grow">${__("{0} lines from {1} payees", [rows.length, groups.size])}</span>
-				<button class="mny-btn mny-btn-primary" ${suggested.length ? "" : "disabled"}>${__("Accept all {0} suggestions", [suggested.length])}</button></div>`);
+			const $top = $(`<div class="mny-review-top"><span class="mny-grow"></span><button class="mny-btn mny-btn-primary"></button></div>`);
+			const show_top = () => {
+				const suggested = rows.filter((r) => r.suggested_category).length;
+				$top.find(".mny-grow").text(__("{0} lines from {1} payees", [rows.length, groups.size]));
+				$top.find("button").prop("disabled", !suggested).text(__("Accept all {0} suggestions", [suggested]));
+			};
+			show_top();
 			// Accept all saves what each line's dropdown shows: a suggestion the person changed on the page
 			// is their choice, not the suggestion.
 			$top.find("button").on("click", async () => {
@@ -864,10 +868,27 @@
 							<button class="mny-btn row-split">${__("Split")}</button>
 						</div>
 					</div>`).appendTo($g);
-					$r.find(".row-ok").on("click", () => {
+					// One line done: take it off the page where it is. Reloading the list re-sorted the groups
+					// (largest first), so the payee's other lines jumped to the bottom and looked applied too.
+					$r.find(".row-ok").on("click", async () => {
 						const cat = $r.find(".row-cat").val();
 						if (!cat) return frappe.show_alert({ message: __("Choose a category"), indicator: "orange" });
-						this.run("categorize", { names: [r.name], category: cat });
+						await post("categorize", { names: [r.name], category: cat }, __("Saving..."));
+						rows.splice(rows.indexOf(r), 1);
+						items.splice(items.indexOf(r), 1);
+						$r.remove();
+						if (!rows.length) return this.refresh();
+						if (!items.length) {
+							$g.remove();
+							groups.delete(payee);
+						} else {
+							$g.find(".mny-group-head .mny-muted").text(`${items.length === 1 ? __("1 line") : __("{0} lines", [items.length])} · ${money(items.reduce((s, x) => s + x.amount, 0))}`);
+							$g.find(".group-apply").text(__("Apply to all {0}", [items.length]));
+							if (items.length === 1) $g.find(".mny-group-apply").remove();
+						}
+						this.set_count(rows.length);
+						show_top();
+						frappe.show_alert({ indicator: "green", message: __("{0}: {1}", [r.payee || __("Line"), cat]) }, 2);
 					});
 					$r.find(".row-split").on("click", () => this.split(r));
 				}
