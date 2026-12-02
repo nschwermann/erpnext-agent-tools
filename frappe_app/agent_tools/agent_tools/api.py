@@ -72,26 +72,44 @@ def review(name: str, note: str | None):
 
 @frappe.whitelist(methods=["POST"])
 def approve(names, note: str | None = None) -> list[dict]:
-	"""Approve and apply proposals, as the approver. A failure is recorded on the proposal and rolled back."""
+	"""Approve and apply proposals, as the approver. A failure is recorded on the proposal and rolled back.
+
+	Each proposal commits on its own, so a long batch that stops partway keeps what it applied. A
+	deadlock makes the database roll back the whole transaction, savepoint included, so it is
+	retried once from scratch; if it deadlocks again the proposal stays Pending to approve later."""
 	require_approver()
 	results = []
 	for name in names_from(names):
-		doc, skipped = review(name, note)
-		if skipped:
-			results.append({"name": name, "status": doc.status, "skipped": skipped})
-			continue
-		frappe.db.savepoint("agent_proposal")
-		messages = len(frappe.local.message_log)
-		try:
-			doc.result_doctype, doc.result_name = executors.get(doc.proposal_type).apply(doc, json.loads(doc.payload))
-			doc.status, doc.error = "Applied", None
-		except Exception as e:
-			frappe.db.rollback(save_point="agent_proposal")
-			del frappe.local.message_log[messages:]
-			doc.status, doc.error = "Failed", (str(e) or type(e).__name__)[:2000]
-		doc.save(ignore_permissions=True)
-		results.append({"name": name, "status": doc.status, "result": doc.result_name, "error": doc.error})
+		for attempt in (1, 2):
+			try:
+				result = approve_one(name, note)
+				frappe.db.commit()
+				break
+			except frappe.QueryDeadlockError:
+				frappe.db.rollback()
+				result = {"name": name, "status": "Pending",
+						  "error": _("The database was busy (deadlock). Nothing was applied; approve it again.")}
+		results.append(result)
 	return results
+
+
+def approve_one(name: str, note: str | None) -> dict:
+	doc, skipped = review(name, note)
+	if skipped:
+		return {"name": name, "status": doc.status, "skipped": skipped}
+	frappe.db.savepoint("agent_proposal")
+	messages = len(frappe.local.message_log)
+	try:
+		doc.result_doctype, doc.result_name = executors.get(doc.proposal_type).apply(doc, json.loads(doc.payload))
+		doc.status, doc.error = "Applied", None
+	except frappe.QueryDeadlockError:
+		raise  # the transaction is gone, savepoint and all: approve() retries from scratch
+	except Exception as e:
+		frappe.db.rollback(save_point="agent_proposal")
+		del frappe.local.message_log[messages:]
+		doc.status, doc.error = "Failed", (str(e) or type(e).__name__)[:2000]
+	doc.save(ignore_permissions=True)
+	return {"name": name, "status": doc.status, "result": doc.result_name, "error": doc.error}
 
 
 @frappe.whitelist(methods=["POST"])
