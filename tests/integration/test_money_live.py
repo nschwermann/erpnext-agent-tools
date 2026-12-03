@@ -396,3 +396,128 @@ def test_a_budget_holds_from_its_month_and_counts_what_the_month_spent(admin, pl
 			admin.call("agent_tools.money.api.set_budget", month=month, amounts=bad)
 	with pytest.raises(ERPError):
 		admin.call("agent_tools.money.api.set_budget", month=f"{year}-3", amounts={"Groceries": 5})
+
+
+# -- the owner's agent, and the accountant's ---------------------------------------------------
+
+@pytest.fixture(scope="module")
+def owner_agent(admin, books):  # noqa: F811
+	"""The owner's own agent: Agent, Auditor and Owner Agent, nothing else."""
+	from eat.erp.client import ERPClient
+
+	keys = admin.call("agent_tools.api.provision_agent", email="owner-agent-probe@eat.localhost", full_name="Owner Agent Probe",
+					  company=books["company"], owner=1)
+	assert set(keys["roles"]) == {"Agent", "Auditor", "Owner Agent"}
+	agent = ERPClient(url=admin.url, api_key=keys["api_key"], api_secret=keys["api_secret"])
+	agent.http.headers["X-Agent-Tool"] = "owner-agent-probe"
+	return agent
+
+
+def test_the_owners_agent_works_money_as_the_owner_would(admin, plaid, linked, owner_agent):  # noqa: F811
+	from eat.erp.client import ERPError
+
+	for method in [m for m in READS if m != "bank_logins"]:
+		owner_agent.call(f"agent_tools.money.api.{method}", "GET")
+	lunch = add(plaid, "card", 23.75, "2026-11-13", f"ATL CONCOURSE GRILL {word()}", "FOOD_AND_DRINK_RESTAURANT")
+	sync(admin, linked)
+	found = owner_agent.call("agent_tools.money.api.transactions", "GET", start="2026-11-13", end="2026-11-13",
+							 search="CONCOURSE", with_total=1)
+	line = next(r for r in found["rows"] if r["amount"] == -23.75)
+	assert owner_agent.call("agent_tools.money.api.categorize", names=[line["name"]], category="Restaurants") == 1
+	owner_agent.call("agent_tools.money.api.set_note", name=line["name"], notes="Delay: dinner at ATL")
+	got = admin.get_doc("Money Transaction", line["name"])
+	assert (got["category"], got["reviewed"], got["notes"]) == ("Restaurants", 1, "Delay: dinner at ATL")
+	budget = owner_agent.call("agent_tools.money.api.set_budget", month="2027-01", amounts={"Restaurants": 321})
+	assert budget
+	side = owner_agent.call("agent_tools.money.api.save_category", category_name=f"Side Gig {word()}", category_group="Income",
+							kind="Income")
+	assert not admin.get_doc("Money Category", side)["share_with_accountant"]  # the agent can't widen what the accountant sees
+	# Bank logins, what the accountant sees, and the lines themselves stay the owner's: the agent edits only
+	# through the Money methods, never by writing the documents.
+	for call in (lambda: owner_agent.call("agent_tools.money.api.bank_logins", "GET"),
+				 lambda: owner_agent.call("agent_tools.money.api.assign_account", connection=linked, row="x", to="ignore"),
+				 lambda: owner_agent.call("agent_tools.money.api.save_category", category_name="Restaurants", name="Restaurants",
+										  share_with_accountant=1),
+				 lambda: owner_agent.update("Money Category", "Restaurants", {"share_with_accountant": 1}),
+				 lambda: owner_agent.update("Money Transaction", line["name"], {"amount": -1.00}),
+				 lambda: owner_agent.insert({"doctype": "Money Budget", "month": "2027-02", "category": "Groceries", "amount": 5}),
+				 lambda: owner_agent.get_list("Bank Connection")):
+		with pytest.raises(ERPError) as e:
+			call()
+		assert e.value.status_code == 403
+	assert not admin.get_doc("Money Category", "Restaurants")["share_with_accountant"]
+	assert admin.get_doc("Money Transaction", line["name"])["amount"] == -23.75
+	logged = admin.get_list("Agent Action Log", filters={"user": "owner-agent-probe@eat.localhost"}, fields=["name"], limit=1)
+	assert logged, "every call the owner's agent makes is logged"
+
+
+def test_the_accountants_agent_reads_owner_activity_and_nothing_else_of_money(admin, plaid, linked, with_business, books):  # noqa: F811
+	from eat.erp.client import ERPClient, ERPError
+
+	gift = add(plaid, "chk", 150.00, "2026-11-20", f"RED CROSS {word()}", "GOVERNMENT_AND_NON_PROFIT_DONATIONS")
+	dinner = add(plaid, "card", 61.40, "2026-11-20", f"STEAKHOUSE {word()}", "FOOD_AND_DRINK_RESTAURANT")
+	sync(admin, linked)
+	lines = money_lines(admin, plaid)
+	admin.call("agent_tools.money.api.categorize", names=[lines[gift["transaction_id"]]["name"]], category="Charity")
+	admin.call("agent_tools.money.api.categorize", names=[lines[dinner["transaction_id"]]["name"]], category="Restaurants")
+	keys = admin.call("agent_tools.api.provision_agent", email="money-probe@eat.localhost", full_name="Money Probe",
+					  company=books["company"])
+	agent = ERPClient(url=admin.url, api_key=keys["api_key"], api_secret=keys["api_secret"])
+	got = agent.call("agent_tools.tools.owner_activity", "GET", from_date="2026-11-01", to_date="2026-11-30")
+	seen = {(r["kind"], r["category"], round(r["amount"], 2)) for r in got["lines"]}
+	assert ("Tax Item", "Charity", -150.0) in seen
+	assert ("Income", "Paycheck", 2350.0) in seen and ("Owner and Business", "Paid by Business", plaid.card_paid) in seen
+	assert not {c for _k, c, _a in seen} & {"Restaurants", "Groceries", "Household Supplies", "Credit Card Payment"}
+	assert got["summary"]["Tax Items Paid"] >= 150.0
+	tax = agent.call("agent_tools.tools.owner_activity", "GET", from_date="2026-11-01", to_date="2026-11-30", show="Tax")
+	assert {r["kind"] for r in tax["lines"]} == {"Tax Item"}
+	for method in READS:
+		with pytest.raises(ERPError) as e:
+			agent.call(f"agent_tools.money.api.{method}", "GET")
+		assert e.value.status_code == 403, method
+
+
+def test_the_owners_agent_money_calls_are_in_the_log_for_the_owner_alone(admin, owner_agent, system_manager, books):  # noqa: F811
+	from eat.erp.client import ERPClient
+
+	owner_agent.call("agent_tools.money.api.transactions", "GET", search=f"PRIVATE {word()}")
+	owner_agent.call("agent_tools.api.whoami", "GET")  # the books: not personal
+	who = "owner-agent-probe@eat.localhost"
+	mine = admin.get_list("Agent Action Log", filters={"user": who}, fields=["path", "personal", "args"])
+	assert any(r["personal"] and "money.api.transactions" in r["path"] for r in mine)
+	assert any(not r["personal"] and r["path"].endswith("agent_tools.api.whoami") for r in mine)
+	keys = admin.call("agent_tools.api.provision_agent", email="money-probe@eat.localhost", full_name="Money Probe",
+					  company=books["company"])
+	theirs = ERPClient(url=admin.url, api_key=keys["api_key"], api_secret=keys["api_secret"])
+	for reader in (theirs, system_manager):  # the accountant's agent (Auditor), and a System Manager who isn't the owner
+		rows = reader.get_list("Agent Action Log", filters={"user": who}, fields=["name", "personal", "args"])
+		assert rows and not any(r["personal"] for r in rows)  # the books calls, never the personal ones
+		assert not any("PRIVATE" in (r["args"] or "") for r in rows)
+	personal = next(r for r in admin.get_list("Agent Action Log", filters={"user": who, "personal": 1}, fields=["name"]))
+	from eat.erp.client import ERPError
+	with pytest.raises(ERPError) as e:
+		theirs.get_doc("Agent Action Log", personal["name"])
+	assert e.value.status_code == 403
+	mine = owner_agent.get_list("Agent Action Log", filters={"user": who, "personal": 1}, fields=["name"])  # its own
+	assert mine and owner_agent.get_doc("Agent Action Log", mine[0]["name"])["personal"] == 1
+	books = next(r for r in system_manager.get_list("Agent Action Log", filters={"user": who, "personal": 0}, fields=["name"]))
+	for reader in (theirs, system_manager):  # a books row opens for whoever reads the log
+		assert reader.get_doc("Agent Action Log", books["name"])["personal"] == 0
+	assert admin.get_doc("Agent Action Log", personal["name"])["personal"] == 1
+
+
+def test_the_owners_unshared_new_category_stays_unshared(admin):  # noqa: F811
+	name = admin.call("agent_tools.money.api.save_category", category_name=f"Gig Income {word()}", category_group="Income",
+					  kind="Income", share_with_accountant=0)
+	assert not admin.get_doc("Money Category", name)["share_with_accountant"]
+	shared = admin.call("agent_tools.money.api.save_category", category_name=f"Royalties {word()}", category_group="Income",
+						kind="Income")
+	assert admin.get_doc("Money Category", shared)["share_with_accountant"]  # left out: the usual rule
+
+
+def test_only_the_owner_hands_out_an_owner_agent(admin, system_manager, books):  # noqa: F811
+	from eat.erp.client import ERPError
+
+	with pytest.raises(ERPError) as e:
+		system_manager.call("agent_tools.api.provision_agent", email="sneaky-agent@eat.localhost", company=books["company"], owner=1)
+	assert e.value.status_code == 403

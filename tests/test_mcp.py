@@ -6,14 +6,47 @@ import pytest
 from eat.mcp.server import Tools, build, check_roles
 
 
-@pytest.mark.parametrize("roles", [["Agent", "Auditor", "Accounts User"], ["System Manager"], ["Auditor"]])
+@pytest.mark.parametrize("roles", [["Agent", "Auditor", "Accounts User"], ["System Manager"], ["Auditor"],
+                                   ["Owner Agent"], ["Agent", "Auditor", "Owner Agent", "Personal Finance"],
+                                   ["Agent", "Auditor", "Owner Agent", "Accounts Manager"]])
 def test_refuses_a_key_that_is_not_a_pure_agent(roles):
     with pytest.raises(SystemExit):
         check_roles({"user": "x", "roles": roles})
 
 
 def test_accepts_an_agent_key():
-    check_roles({"user": "agent@x", "roles": ["Agent", "Auditor"]})
+    assert check_roles({"user": "agent@x", "roles": ["Agent", "Auditor"]}) is False
+
+
+def test_accepts_the_owners_agent_key():
+    assert check_roles({"user": "owner-agent@x", "roles": ["Agent", "Auditor", "Owner Agent"]}) is True
+
+
+def test_money_tools_only_for_the_owners_agent():
+    asyncio.run(money_tools_only_for_the_owner())
+
+
+async def money_tools_only_for_the_owner():
+    accountants = {t.name for t in await build(Tools(FakeERP())).list_tools()}
+    assert "owner_activity" in accountants  # the accountant's agent reads what crosses into the books and the return
+    assert not any(n.startswith("money_") for n in accountants)
+    erp = FakeERP()
+    owners = {t.name for t in await build(Tools(erp), money=True).list_tools()}
+    assert {"money_transactions", "money_categorize", "money_split", "money_set_budget", "owner_activity"} <= owners
+    assert not any("bank" in n or "share" in n for n in owners - accountants)  # bank logins and sharing stay the owner's
+    await server_call(erp, "money_categorize", {"lines": ["MT-1", "MT-2"], "category": "Restaurants"})
+    method, path, kw = erp.calls[-1]
+    assert (method, path) == ("POST", "/api/method/agent_tools.money.api.categorize")
+    assert kw["json"] == {"names": ["MT-1", "MT-2"], "category": "Restaurants"}
+    assert kw["headers"] == {"X-Agent-Tool": "money_categorize"}
+    await server_call(erp, "money_transactions", {"start": "2026-11-13", "end": "2026-11-14"})
+    method, path, kw = erp.calls[-1]
+    assert (method, path) == ("GET", "/api/method/agent_tools.money.api.transactions")
+    assert kw["params"] == {"start": "2026-11-13", "end": "2026-11-14", "limit": 100, "offset": 0, "with_total": 1}
+
+
+async def server_call(erp, tool, args):
+    return await build(Tools(erp), money=True).call_tool(tool, args)
 
 
 class FakeERP:

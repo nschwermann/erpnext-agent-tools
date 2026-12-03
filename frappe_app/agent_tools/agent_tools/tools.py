@@ -274,3 +274,21 @@ def review_queue(tier: str | None = None, bank_account: str | None = None, after
 			"history": history, "concerns": r.agent_concerns or None,
 		}))
 	return {"rows": out, "next": out[-1]["proposal"] if more and out else None, "total": total}
+
+
+@frappe.whitelist(methods=["GET"])
+def owner_activity(from_date: str | None = None, to_date: str | None = None, show: str | None = None) -> dict:
+	"""The Owner Activity report, for an agent: the owner's personal lines the accountant sees (income,
+	tax items, money between owner and business), never the rest of Money. `show`: Income, Tax or
+	Business. Any agent may read it, the accountant's as well as the owner's."""
+	from agent_tools.agent_tools.report.owner_activity import owner_activity as report
+
+	frappe.only_for("Agent")
+	_columns, rows, message, _chart, summary = report.execute({"from_date": from_date, "to_date": to_date, "show": show})
+	lines = [r.business_line for r in rows if r.business_line]
+	theirs = {b.name for b in frappe.get_all("Bank Transaction", {"name": ("in", lines), "company": ("not in", scope.sql_list())},
+											 ["name"])} if lines else set()
+	for r in rows:
+		if r.business_line in theirs:  # a business line of a company this agent doesn't see
+			r.business_line = r.business_account = None
+	return {"lines": rows, "summary": {s["label"]: s["value"] for s in summary}, "note": message}

@@ -72,12 +72,17 @@ STARTER = [
 PAID_BY_BUSINESS, PUT_INTO_BUSINESS, BUSINESS_EXPENSE = "Paid by Business", "Put into Business", "Business Expense"
 BUSINESS = (PAID_BY_BUSINESS, PUT_INTO_BUSINESS, BUSINESS_EXPENSE)
 NOT_FOR_THE_ACCOUNTANT = {"Refunds"}  # income-kind, but a store refund isn't taxable income
+# Spending the tax return asks about: gifts to charity, taxes paid (estimates, property), medical
+# costs, mortgage and student-loan interest, tuition. The accountant sees these lines too; the rest
+# of the person's spending, never.
+TAX = ("Charity", "Taxes", "Medical", "Pharmacy", "Mortgage", "Student Loans", "Education")
 
 
 def shared_by_default(name: str, kind: str) -> bool:
-	"""Whether the accountant sees a category's lines unless the person says otherwise: income (for
-	the tax return) and money between the person and the business. Spending never."""
-	return name in BUSINESS or (kind == INCOME and name not in NOT_FOR_THE_ACCOUNTANT)
+	"""Whether the accountant sees a category's lines unless the person says otherwise: what the tax
+	return needs (income, and the spending in TAX) and money between the person and the business.
+	Other spending never."""
+	return name in BUSINESS or name in TAX or (kind == INCOME and name not in NOT_FOR_THE_ACCOUNTANT)
 
 
 def business_side(amount: float, account_kind: str | None, plaid_category: str | None) -> tuple[str, str] | None:

@@ -10,6 +10,9 @@ after_migrate = "agent_tools.setup.after_migrate"
 
 before_request = ["agent_tools.audit.before_request", "agent_tools.tick.on_request"]
 after_request = ["agent_tools.audit.after_request"]
+# The owner's agent's personal-money calls are in the Agent Action Log for the owner alone (audit.py).
+permission_query_conditions = {"Agent Action Log": "agent_tools.audit.query_conditions"}
+has_permission = {"Agent Action Log": "agent_tools.audit.has_permission"}
 # The owner lands on Money (money/api.py); Money and the business books are two apps on the apps screen.
 boot_session = "agent_tools.money.api.boot"
 # Two homes: Money (the owner's personal finance) and Business (the books). Each is on the apps screen

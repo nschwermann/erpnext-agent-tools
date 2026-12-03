@@ -8,14 +8,19 @@ suggestion, picks a category or splits it: nothing is categorized on its own. Af
 `after_sync` pairs transfers between the person's accounts (a card payment from checking) and marks
 money between the person and the business (a card the business paid, an owner draw).
 
-Only the owner sees Money: everything here needs the Personal Finance role. The accountant reads
-the Owner Activity report instead (report/owner_activity): income and the money between owner and
-business, nothing else.
+Only the owner and the owner's agent see Money. The owner has the Personal Finance role. The owner's
+agent has Owner Agent (with Agent and Auditor, so each call it makes is in the Agent Action Log): it
+reads Money and does what the owner does here (categorizes, splits, notes, budgets, adds
+categories), but it can't change which categories the accountant sees, and bank logins stay the
+owner's. The accountant, and the accountant's agent, read the Owner Activity report instead
+(report/owner_activity): what the tax return needs and the money between owner and business,
+nothing else.
 
 The Money page (money/page/money) is the owner's personal-finance app: overview, transactions,
 review (the inbox), spending, budget, accounts, bills, investments and categories. Its reads are GET
 (`overview`, `transactions`, `inbox`, `waiting`, `accounts`, `bills`, `holdings`, `trend`, `budget`,
-`categories`, `money_accounts`), its writes POST; every one needs the Personal Finance role.
+`categories`, `money_accounts`), its writes POST; every one needs Personal Finance or Owner Agent,
+and the bank logins (`bank_logins`, `assign_account`) need Personal Finance.
 
 The month's figures (logic.cash_flow): income is pay, interest and other income; spent is every
 spending, bill and fund category, less refunds; money between the person and the business is shown
@@ -38,10 +43,22 @@ KINDS = {"Cash": "Cash", "Credit Card": "Credit Card", "Loan": "Loan", "Investme
 
 
 OWNER = "Personal Finance"
+OWNER_AGENT = "Owner Agent"
 
 
 def _admin():
+	"""The owner only: bank logins, and what the accountant sees."""
 	frappe.only_for(OWNER)
+
+
+def _owner_side():
+	"""The owner, or the owner's agent: everything else in Money. The owner's agent also holds Agent,
+	so each of its calls is in the Agent Action Log. The Money doctypes give Owner Agent read only:
+	its edits go through these methods, which save with ignore_permissions after this check, so a
+	generic REST write can't change an amount, a payee or what the accountant sees."""
+	roles = frappe.get_roles()
+	if OWNER not in roles and not (OWNER_AGENT in roles and "Agent" in roles):
+		frappe.throw(_("Only the owner, or the owner's agent, can use Money"), frappe.PermissionError)
 
 
 def is_owner(user: str | None = None) -> bool:
@@ -77,7 +94,8 @@ def _new_category(group, name, kind, prefixes):
 
 def seed_categories():
 	"""The starter categories, once, on a site with none. The business categories always: the
-	matcher needs them. And, once, which categories the accountant sees."""
+	matcher needs them. And, once, which categories the accountant sees (and once more for the tax
+	categories, on sites seeded before the accountant saw them)."""
 	if not frappe.db.count("Money Category"):
 		for row in ml.STARTER:
 			_new_category(*row)
@@ -90,6 +108,13 @@ def seed_categories():
 		for name in ml.BUSINESS:
 			frappe.db.set_value("Money Category", name, "category_group", "Business")
 		frappe.db.set_default("agent_tools_money_shared", "1")
+	if not frappe.db.get_default("agent_tools_money_tax_shared"):
+		# Sites seeded before the accountant saw tax spending: share those categories once. The owner
+		# can turn any of them off again; this never runs twice.
+		for name in ml.TAX:
+			if frappe.db.exists("Money Category", name):
+				frappe.db.set_value("Money Category", name, "share_with_accountant", 1)
+		frappe.db.set_default("agent_tools_money_tax_shared", "1")
 
 
 def mapping() -> dict[str, list[str]]:
@@ -247,7 +272,8 @@ def _business_match(line, account_kind):
 
 
 # -- the Money page -------------------------------------------------------------------------
-# Every read is GET and every write POST, and each needs the Personal Finance role.
+# Every read is GET and every write POST. Each needs Personal Finance or Owner Agent (_owner_side), except
+# the bank logins, which are the owner's alone (_admin).
 
 
 def _month(month: str | None):
@@ -284,7 +310,7 @@ def _waiting(start, end) -> tuple[int, float]:
 def overview(month: str | None = None) -> dict:
 	"""The month at a glance: what came in and went out, by category, the bills coming up, the
 	accounts, the latest lines and the banks waiting on the person."""
-	_admin()
+	_owner_side()
 	from agent_tools import networth
 
 	start, end = _month(month)
@@ -316,7 +342,7 @@ def _accounts(rows) -> list[dict]:
 def accounts() -> dict:
 	"""Every personal account by kind (cash, credit cards, loans, investments), with balances as the
 	banks last reported them, and the bank logins waiting on the person."""
-	_admin()
+	_owner_side()
 	from agent_tools import networth
 
 	rows = networth.accounts(networth.PERSONAL)
@@ -394,7 +420,7 @@ def _bills(rows, days: int) -> list[dict]:
 @frappe.whitelist(methods=["GET"])
 def bills(days: int = 45) -> dict:
 	"""Cards, loans and monthly bills due in the next `days` days, soonest first."""
-	_admin()
+	_owner_side()
 	from agent_tools import networth
 
 	due = _bills(networth.accounts(networth.PERSONAL), min(int(days), 120))
@@ -407,7 +433,7 @@ def holdings() -> dict:
 	reports (what the overview counts) and the positions Plaid shared for it (logic.investments).
 	Positions are matched to an account by its Plaid id, never by company: Frappe fills an empty
 	company with the default one on insert, so a personal holding once carried the business's."""
-	_admin()
+	_owner_side()
 	from agent_tools import networth
 
 	rows = [r for r in networth.accounts(networth.PERSONAL) if r.category == "Investment"]
@@ -429,7 +455,7 @@ def holdings() -> dict:
 @frappe.whitelist(methods=["GET"])
 def trend(months: int = 6, month: str | None = None) -> list[dict]:
 	"""Income, spending and each category's total for the `months` months ending with `month`."""
-	_admin()
+	_owner_side()
 	from frappe.utils import add_months
 
 	last = _month(month)[0]
@@ -459,7 +485,7 @@ def _budget_month(start, spending, every: bool = False) -> dict:
 def budget(month: str | None = None, months: int = 6) -> dict:
 	"""The month against its budget, every spending category (logic.budget_month), each with what it
 	took in each of the `months` full months before and a suggested amount (logic.suggest_budget)."""
-	_admin()
+	_owner_side()
 	from frappe.utils import add_months
 
 	start, end = _month(month)
@@ -481,7 +507,7 @@ def set_budget(month: str, amounts) -> dict:
 	"""Budgets for `month` (YYYY-MM) on: {category: amount}, each holding until a later month sets the
 	category again. 0 is a budget of nothing: any spending is over it. Null is no budget from this
 	month on: an earlier month's amount stops here."""
-	_admin()
+	_owner_side()
 	if not ml.is_month(month):
 		frappe.throw(_("Month is YYYY-MM, not {0}").format(month))
 	amounts = json.loads(amounts) if isinstance(amounts, str) else amounts
@@ -498,7 +524,7 @@ def set_budget(month: str, amounts) -> dict:
 									 "no_budget"], limit_page_length=0)
 			if not ml.budget_for(earlier, month):  # nothing earlier holds: no row is no budget
 				if name:
-					frappe.delete_doc("Money Budget", name)
+					frappe.delete_doc("Money Budget", name, ignore_permissions=True)
 				continue
 		doc = frappe.get_doc("Money Budget", name) if name else frappe.get_doc({"doctype": "Money Budget", "month": month,
 																				 "category": category})
@@ -508,7 +534,7 @@ def set_budget(month: str, amounts) -> dict:
 			except (TypeError, ValueError):
 				frappe.throw(_("{0}: {1} isn't an amount").format(category, amount))
 		doc.amount, doc.no_budget = (0, 1) if none else (flt(amount, 2), 0)
-		doc.save()
+		doc.save(ignore_permissions=True)
 	start, end = _month(month)
 	return _budget_month(start, _spending(start, end))
 
@@ -637,7 +663,7 @@ def _with_splits(rows):
 @frappe.whitelist(methods=["GET"])
 def inbox(limit: int = 1000) -> list[dict]:
 	"""Lines waiting for a person, newest first."""
-	_admin()
+	_owner_side()
 	return _with_splits(frappe.get_all("Money Transaction", {"reviewed": 0}, FIELDS, order_by="date desc, name",
 										limit_page_length=int(limit)))
 
@@ -663,7 +689,7 @@ def transactions(month: str | None = None, account: str | None = None, category:
 	do, and each line's `part` is how much of it is in those categories (a split line's parts).
 
 	`with_total`: {rows, count, total} instead of the bare list."""
-	_admin()
+	_owner_side()
 	if month:
 		start, end = _month(month)
 	cats = _categories(category, bucket)
@@ -717,20 +743,20 @@ def transactions(month: str | None = None, account: str | None = None, category:
 @frappe.whitelist(methods=["GET"])
 def waiting() -> int:
 	"""How many lines wait in review: the count beside Review in the page's navigation."""
-	_admin()
+	_owner_side()
 	return frappe.db.count("Money Transaction", {"reviewed": 0})
 
 
 @frappe.whitelist(methods=["GET"])
 def money_accounts() -> list[dict]:
 	"""The person's Money Accounts, for filtering lines."""
-	_admin()
+	_owner_side()
 	return frappe.get_all("Money Account", fields=["name", "kind", "institution", "on_budget", "closed"], order_by="kind, name")
 
 
 @frappe.whitelist(methods=["GET"])
 def categories(include_hidden: int = 0) -> list[dict]:
-	_admin()
+	_owner_side()
 	return frappe.get_all("Money Category", {} if int(include_hidden) else {"hidden": 0},
 						  ["name", "category_group", "kind", "hidden", "share_with_accountant"], order_by="category_group, name")
 
@@ -740,7 +766,7 @@ def save_category(category_name: str, category_group: str | None = None, kind: s
 				  hidden: int = 0, share_with_accountant: int | None = None) -> str:
 	"""Add a category, or change one's group, kind or visibility. Renaming isn't offered: lines and
 	the accountant's report point at the name."""
-	_admin()
+	_owner_side()
 	if kind and kind not in (ml.SPENDING, ml.BILL, ml.FUND, ml.INCOME, ml.TRANSFER):
 		frappe.throw(_("No kind {0}").format(kind))
 	if name:
@@ -751,10 +777,14 @@ def save_category(category_name: str, category_group: str | None = None, kind: s
 	doc.kind = kind or doc.kind
 	doc.hidden = int(hidden or 0)
 	if share_with_accountant is not None:
-		doc.share_with_accountant = int(share_with_accountant)
-	elif doc.is_new():
-		doc.share_with_accountant = int(ml.shared_by_default(doc.category_name, doc.kind))
-	doc.save()
+		if int(share_with_accountant) != int(doc.share_with_accountant or 0):
+			_admin()  # what the accountant sees is the owner's call, never the agent's
+			doc.share_with_accountant = int(share_with_accountant)
+	elif not name:  # a new category (doc.is_new() is False for a get_doc'd dict, so ask the caller's intent)
+		# The owner's own categories follow the usual rule; the agent's start unshared, so the agent
+		# can't widen what the accountant sees with a new income category.
+		doc.share_with_accountant = int(is_owner() and ml.shared_by_default(doc.category_name, doc.kind))
+	doc.save(ignore_permissions=True)
 	frappe.local.cache.pop("agent_tools_money_mapping", None)
 	return doc.name
 
@@ -762,7 +792,7 @@ def save_category(category_name: str, category_group: str | None = None, kind: s
 @frappe.whitelist(methods=["POST"])
 def set_note(name: str, notes: str | None = None):
 	"""A person's note on a line."""
-	_admin()
+	_owner_side()
 	frappe.db.set_value("Money Transaction", name, "notes", (notes or "").strip() or None)
 
 
@@ -773,7 +803,7 @@ def _names(names) -> list[str]:
 @frappe.whitelist(methods=["POST"])
 def categorize(names, category: str) -> int:
 	"""A person's choice for one or more lines: reviewed, with the category, no split."""
-	_admin()
+	_owner_side()
 	if not frappe.db.exists("Money Category", category):
 		frappe.throw(_("No category {0}").format(category))
 	keys = set()
@@ -783,7 +813,7 @@ def categorize(names, category: str) -> int:
 		doc.category, doc.reviewed = category, 1
 		if category not in ml.BUSINESS:
 			doc.business_line = None  # the person says it wasn't the business after all
-		doc.save()
+		doc.save(ignore_permissions=True)
 		keys.add(doc.payee_key)
 	for key in keys:
 		resuggest(key)
@@ -793,7 +823,7 @@ def categorize(names, category: str) -> int:
 @frappe.whitelist(methods=["POST"])
 def accept(names) -> int:
 	"""Accept the suggested category of each line that has one."""
-	_admin()
+	_owner_side()
 	done = 0
 	for name in _names(names):
 		suggested = frappe.db.get_value("Money Transaction", name, "suggested_category")
@@ -806,17 +836,17 @@ def accept(names) -> int:
 @frappe.whitelist(methods=["POST"])
 def split(name: str, splits) -> dict:
 	"""Split a line across categories: [{category, amount, note?}], adding up to its amount."""
-	_admin()
+	_owner_side()
 	parts = json.loads(splits) if isinstance(splits, str) else splits
 	doc = frappe.get_doc("Money Transaction", name)
 	doc.set("splits", [{"category": p["category"], "amount": flt(p["amount"]), "note": p.get("note")} for p in parts])
 	doc.reviewed = 1
-	doc.save()
+	doc.save(ignore_permissions=True)
 	return {"name": doc.name, "splits": len(doc.splits)}
 
 
 @frappe.whitelist(methods=["POST"])
 def unreview(name: str):
 	"""Send a line back to the inbox."""
-	_admin()
+	_owner_side()
 	frappe.db.set_value("Money Transaction", name, "reviewed", 0)

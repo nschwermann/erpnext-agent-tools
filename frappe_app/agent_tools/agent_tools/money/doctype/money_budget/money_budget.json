@@ -1,7 +1,7 @@
 {
  "actions": [],
  "creation": "2026-12-01 13:00:00",
- "modified": "2026-12-01 18:00:00",
+ "modified": "2026-12-03 18:00:00",
  "modified_by": "Administrator",
  "owner": "Administrator",
  "doctype": "DocType",
@@ -62,6 +62,11 @@
    "delete": 1,
    "report": 1,
    "export": 1
+  },
+  {
+   "role": "Owner Agent",
+   "read": 1,
+   "report": 1
   }
  ],
  "naming_rule": "By script",

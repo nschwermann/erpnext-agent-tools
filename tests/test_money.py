@@ -93,12 +93,15 @@ def test_money_between_owner_and_business_is_recognized_by_its_side():
 	assert ml.business_side(-187.4, "Credit Card", "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT") is None
 
 
-def test_the_accountant_sees_income_and_business_lines_never_spending():
+def test_the_accountant_sees_income_tax_items_and_business_lines_never_other_spending():
 	kinds = {c[1]: c[2] for c in ml.STARTER}
 	shared = {name for name, kind in kinds.items() if ml.shared_by_default(name, kind)}
 	assert {"Paycheck", "Interest", "Other Income", "Paid by Business", "Put into Business", "Business Expense"} <= shared
 	assert "Refunds" not in shared  # a store refund isn't income for the tax return
-	assert not shared & {n for n, k in kinds.items() if k in (ml.SPENDING, ml.BILL, ml.FUND)}
+	assert set(ml.TAX) <= set(kinds) and set(ml.TAX) <= shared  # what the return asks about
+	spending = {n for n, k in kinds.items() if k in (ml.SPENDING, ml.BILL, ml.FUND)}
+	assert shared & spending == set(ml.TAX)
+	assert not {"Restaurants", "Groceries", "Clothing", "Vacation", "Alcohol & Bars"} & shared
 	assert set(ml.BUSINESS) <= set(kinds)
 
 
