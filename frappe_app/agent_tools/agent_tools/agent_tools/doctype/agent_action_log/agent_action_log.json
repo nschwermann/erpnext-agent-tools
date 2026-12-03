@@ -9,6 +9,7 @@
   "user",
   "tool",
   "outcome",
+  "personal",
   "cb_1",
   "http_method",
   "path",
@@ -45,6 +46,14 @@
    "label": "Outcome",
    "options": "OK\nDenied\nError",
    "read_only": 1
+  },
+  {
+   "fieldname": "personal",
+   "fieldtype": "Check",
+   "label": "Personal",
+   "read_only": 1,
+   "default": "0",
+   "description": "A call by the owner's agent about the owner's personal money: only the owner and that agent can read it"
   },
   {
    "fieldname": "cb_1",
@@ -104,7 +113,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-11-24 12:00:00",
+ "modified": "2026-12-03 18:00:00",
  "modified_by": "Administrator",
  "module": "Agent Tools",
  "name": "Agent Action Log",

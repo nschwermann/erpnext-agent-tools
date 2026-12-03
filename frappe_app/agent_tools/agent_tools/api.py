@@ -4,11 +4,12 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import now_datetime
+from frappe.utils import cint, now_datetime
 
 from agent_tools import executors
 
 AGENT_ROLES = ("Agent", "Auditor")
+OWNER_AGENT = "Owner Agent"  # the owner's own agent also works Money (money/api.py)
 
 
 def names_from(names) -> list[str]:
@@ -148,12 +149,18 @@ def limit_to_company(user: str, company: str):
 
 
 @frappe.whitelist(methods=["POST"])
-def provision_agent(email: str, full_name: str = "Agent", company: str | None = None) -> dict:
+def provision_agent(email: str, full_name: str = "Agent", company: str | None = None, owner: int = 0) -> dict:
 	"""Create (or reset the keys of) an agent user: read-only Auditor plus Agent, nothing else.
+	With `owner`, the owner's own agent: Owner Agent as well, so it also works the owner's Money
+	(money/api.py). Never the accountant's agent: its key must stay Agent and Auditor.
 	With `company`, the agent sees only that company (a site holding business and personal books, say).
 	Without it, an existing user keeps whatever company limit it has; otherwise `company` is required
 	when the site holds more than one company, so an agent never gets every company by default."""
 	frappe.only_for("System Manager")
+	owner = cint(owner)
+	if owner:
+		frappe.only_for("Personal Finance")  # only the owner hands out a key to their own money
+	roles = AGENT_ROLES + ((OWNER_AGENT,) if owner else ())
 	exists = frappe.db.exists("User", email)
 	limited = exists and frappe.db.exists("User Permission", {"user": email, "allow": "Company"})
 	if not company and not limited and frappe.db.count("Company") > 1:
@@ -161,17 +168,17 @@ def provision_agent(email: str, full_name: str = "Agent", company: str | None = 
 					 .format(frappe.db.count("Company")))
 	if exists:
 		user = frappe.get_doc("User", email)
-		extra = {r.role for r in user.roles} - set(AGENT_ROLES)
+		extra = {r.role for r in user.roles} - set(roles)
 		if extra:
 			frappe.throw(_("{0} has other roles ({1}); use a dedicated agent user.").format(email, ", ".join(sorted(extra))))
 	else:
 		user = frappe.get_doc({"doctype": "User", "email": email, "first_name": full_name,
 							   "user_type": "System User", "send_welcome_email": 0}).insert()
-	user.add_roles(*AGENT_ROLES)
+	user.add_roles(*roles)
 	if company:
 		limit_to_company(email, company)
 	from frappe.core.doctype.user.user import generate_keys
 
 	frappe.local.cache.pop(("agent_tools_scope", email), None)
 	visible = frappe.get_all("User Permission", filters={"user": email, "allow": "Company"}, pluck="for_value")
-	return {"user": email, "companies": visible or "all", **generate_keys(email)}
+	return {"user": email, "roles": list(roles), "companies": visible or "all", **generate_keys(email)}

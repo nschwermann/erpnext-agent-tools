@@ -85,16 +85,22 @@ def cmd_agent_provision(args: argparse.Namespace) -> int:
     import os
     from .erp.client import ERPClient
     from .mcp.server import credentials_path
-    keys = ERPClient().call("agent_tools.api.provision_agent", email=args.email, full_name=args.name,
-                            company=args.company)
+    admin = ERPClient()
+    keys = admin.call("agent_tools.api.provision_agent", email=args.email, full_name=args.name,
+                      company=args.company, owner=int(args.owner))
     companies = keys.pop("companies", "all")
-    path = credentials_path()
+    roles = keys.pop("roles", ["Auditor", "Agent"])
+    keys["url"] = admin.url  # the MCP server talks to the site the key belongs to
+    path = credentials_path(owner=args.owner)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)  # an existing file keeps its mode through O_CREAT
     with os.fdopen(fd, "w") as f:
         json.dump(keys, f)
     seen = "every company" if companies == "all" else ", ".join(companies)
-    print(f"Agent user {keys['user']} (Auditor + Agent), sees {seen}. Key saved to {path}")
+    print(f"Agent user {keys['user']} ({' + '.join(roles)}), sees {seen}. Key saved to {path}")
+    if args.owner:
+        print(f"Run its MCP server with EAT_AGENT_CREDENTIALS={path}")
     return 0
 
 
@@ -224,6 +230,9 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("--email", default="agent@eat.localhost")
     pr.add_argument("--name", default="Bookkeeping Agent")
     pr.add_argument("--company", help="Limit the agent to this one company; required when the site holds more than one")
+    pr.add_argument("--owner", action="store_true",
+                    help="The owner's own agent: also works the owner's personal Money (role Owner Agent). Saved to "
+                         "owner-agent.json. Never for the accountant's agent")
     pr.set_defaults(func=cmd_agent_provision)
     ru = agent.add_parser("rules", help="Run the rules engine as the agent: a scored proposal for every line it can decide")
     ru.add_argument("--bank-account", help="Only this Bank Account")

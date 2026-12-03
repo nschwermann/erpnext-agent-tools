@@ -110,6 +110,9 @@ ROLES = {
 	"Agent Approver": "Approves or rejects Agent Proposals. Approval runs with this person's own permissions.",
 	"Personal Finance": "The owner's personal money: the Money page, balances, holdings and payments due. Never give it "
 						"to an accountant or an agent; they read the Owner Activity report.",
+	"Owner Agent": "The owner's own agent, on top of Agent and Auditor: reads Money and categorizes, splits and budgets "
+				   "there as the owner would. Not bank logins, not what the accountant sees. Never give it to the "
+				   "accountant's agent.",
 }
 
 # Read access the Agent role adds on top of Auditor, which already covers the ledgers and reports.
