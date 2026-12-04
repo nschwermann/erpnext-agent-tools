@@ -80,7 +80,22 @@ body.money-app[data-theme="dark"] {
 
 .mny-month { display: inline-flex; align-items: center; gap: 4px; background: var(--mny-card); border: 1px solid var(--mny-border);
 	border-radius: 999px; padding: 3px; font-weight: 600; }
-.mny-month span { min-width: 128px; text-align: center; }
+.mny-month { position: relative; }
+.mny-month-label { min-width: 128px; height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: none; font: inherit;
+	font-weight: 600; color: var(--mny-text); cursor: pointer; }
+.mny-month-label:hover, .mny-month-label[aria-expanded="true"] { background: var(--mny-hover); }
+.mny-month-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: 248px; padding: 10px;
+	background: var(--mny-card); border: 1px solid var(--mny-border); border-radius: var(--mny-radius);
+	box-shadow: 0 8px 24px rgba(16, 24, 40, 0.14); font-weight: 400; }
+.mny-month-year { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.mny-month-year b { font-size: 15px; color: var(--mny-text); }
+.mny-month-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.mny-month-grid button, .mny-month-today { height: 34px; border: 1px solid transparent; border-radius: 8px; background: none;
+	font: inherit; font-size: 13px; color: var(--mny-text); cursor: pointer; }
+.mny-month-grid button:hover, .mny-month-today:hover { background: var(--mny-hover); }
+.mny-month-grid button.today { border-color: var(--mny-border); }
+.mny-month-grid button.active { background: var(--mny-accent); border-color: var(--mny-accent); color: #fff; font-weight: 600; }
+.mny-month-today { width: 100%; margin-top: 8px; color: var(--mny-accent); font-weight: 600; }
 .mny-icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 999px; background: none;
 	color: var(--mny-muted); cursor: pointer; }
 .mny-icon-btn:hover { background: var(--mny-hover); color: var(--mny-text); }
