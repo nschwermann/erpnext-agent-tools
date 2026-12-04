@@ -350,6 +350,22 @@
 			}
 		}
 
+		// Lines the bank hasn't settled, above the recent ones: shown, counted nowhere, nothing to do
+		// until they post (then they come back as ordinary lines to review).
+		pending_rows($list, rows) {
+			if (!rows.length) return;
+			$list.find(".mny-empty").remove();
+			$list.prepend(rows.map((r) => `<div class="mny-tx mny-pending" title="${__("The bank hasn't settled this yet. It counts once it posts.")}">
+				<div class="mny-avatar">${esc((r.payee || r.description || "?").trim().charAt(0).toUpperCase())}</div>
+				<div class="mny-grow">
+					<div class="mny-tx-payee">${esc(r.payee || r.description)}</div>
+					<div class="mny-muted">${esc(r.account)} · ${esc(day(r.date))}</div>
+				</div>
+				<div class="mny-tx-cat"><span class="mny-pill">${__("Pending")}</span></div>
+				<div class="mny-amt ${r.amount > 0 ? "mny-pos" : ""}">${money(r.amount)}</div>
+			</div>`).join(""));
+		}
+
 		// One transaction in the sheet: its category, split, note, and back to review.
 		detail(r) {
 			this.sheet.open(r.payee || r.description, `${day(r.date)} · ${r.account}`, true);
@@ -634,6 +650,7 @@
 			const pick = (category) => this.drill(category, month_label(o.month), { ...period, category });
 			this.spending_card(this.$body.find(".mny-donut-wrap"), o.budget, spend, o.spent, pick);
 			this.tx_rows(this.$body.find(".mny-recent"), o.recent, { inline: false, by_day: false });
+			this.pending_rows(this.$body.find(".mny-recent"), o.pending || []);
 			const titles = { income: __("Income"), spending: __("Spending"), refunds: __("Refunds"), business: __("Money between you and the business") };
 			this.$body.find("[data-bucket]").on("click", (e) => {
 				const b = e.currentTarget.dataset.bucket;

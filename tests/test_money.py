@@ -78,7 +78,8 @@ def test_money_accounts_route_lines_to_money_and_track_loans_by_balance():
 	row = {"money": 1, "account_type": "depository"}
 	assert feeds.account_status(row) == feeds.MONEY
 	assert feeds.route({"date": "2024-12-01", "amount": 5, "pending": False}, row)[0] == feeds.IMPORT
-	assert feeds.route({"date": "2024-12-01", "amount": 5, "pending": True}, row)[0] == feeds.SKIP
+	assert feeds.route({"date": "2024-12-01", "amount": 5, "pending": True}, row)[0] == feeds.PENDING  # shown, not counted
+	assert feeds.route({"date": "2026-10-30", "amount": -300.00, "pending": True}, {**row, "account_type": "loan"})[0] == feeds.SKIP
 	assert feeds.route({"date": "2026-10-30", "amount": -300.00}, {**row, "account_type": "loan"}) == (feeds.SKIP, "tracked by balance")
 
 

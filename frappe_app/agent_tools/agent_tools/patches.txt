@@ -7,3 +7,4 @@ agent_tools.patches.money_business_lines
 agent_tools.patches.remove_net_worth
 agent_tools.patches.delete_moved_personal_lines
 agent_tools.patches.personal_holdings_without_company
+agent_tools.patches.read_money_pending

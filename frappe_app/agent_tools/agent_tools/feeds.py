@@ -8,7 +8,8 @@ one company and one ledger account. The mapping, not the login, decides where a 
 - an account nobody has assigned yet holds its lines: nothing is imported, and nothing defaults to
   a company. Assigning it later re-reads the connection's history, so nothing held is lost;
 - an ignored account, or one no longer shared with us, imports nothing;
-- pending lines wait: Plaid replaces them with the posted line (a new id) once they settle;
+- pending lines wait: Plaid replaces them with the posted line (a new id) once they settle. A
+  personal (Money) account's pending lines are kept aside as PENDING, to show and never count;
 - lines dated before the account's start date, or inside the company's frozen period, are skipped.
 """
 
@@ -18,6 +19,7 @@ import re
 from datetime import date, timedelta
 
 IMPORT, HOLD, SKIP = "import", "hold", "skip"
+PENDING = "pending"  # a personal line the bank hasn't settled: shown in Money, counted nowhere
 
 UNASSIGNED, ASSIGNED, IGNORED, NOT_SHARED = "Unassigned", "Assigned", "Ignored", "Not Shared"
 BALANCE_ONLY = "Balance Only"
@@ -46,7 +48,7 @@ def account_status(row: dict) -> str:
 
 
 def route(txn: dict, account: dict | None) -> tuple[str, str]:
-	"""(IMPORT | HOLD | SKIP, why) for one Plaid transaction and its account row (None: an
+	"""(IMPORT | HOLD | SKIP | PENDING, why) for one Plaid transaction and its account row (None: an
 	account the connection has never listed)."""
 	if account is None:
 		return HOLD, "account not assigned yet"
@@ -57,7 +59,7 @@ def route(txn: dict, account: dict | None) -> tuple[str, str]:
 		if account.get("account_type") in ("loan", "investment", "brokerage"):
 			return SKIP, "tracked by balance"
 		if txn.get("pending"):
-			return SKIP, "pending"
+			return PENDING, "pending"
 		start = account.get("import_from")
 		if start and str(txn["date"]) < str(start):
 			return SKIP, f"before {start}"

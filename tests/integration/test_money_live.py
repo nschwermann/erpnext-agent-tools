@@ -90,6 +90,30 @@ def test_suggestions_learn_from_your_choices(admin, plaid, linked):
 	assert t["name"] in {r["name"] for r in admin.call("agent_tools.money.api.inbox", "GET")}
 
 
+def test_a_pending_line_shows_until_it_settles_and_counts_only_then(admin, plaid, linked):
+	held = add(plaid, "card", 46.76, "2026-11-25", f"HY-VEE {plaid.tag}")
+	held["pending"] = True
+	sync(admin, linked)
+	assert held["transaction_id"] not in money_lines(admin, plaid)  # not a line to review or count
+	o = admin.call("agent_tools.money.api.overview", "GET", month="2026-11")
+	shown = {p["name"]: p for p in o["pending"]}
+	assert shown[held["transaction_id"]]["amount"] == -46.76
+	plaid.events.append(("modified", {**held, "amount": 48.01}))  # the tip went on
+	sync(admin, linked)
+	assert admin.get_doc("Money Pending", held["transaction_id"])["amount"] == -48.01
+	posted = add(plaid, "card", 48.01, "2026-11-26", f"HY-VEE {plaid.tag}")
+	posted["pending_transaction_id"] = held["transaction_id"]
+	plaid.events.append(("removed", held))
+	sync(admin, linked)
+	assert held["transaction_id"] not in {p["name"] for p in admin.call("agent_tools.money.api.overview", "GET")["pending"]}
+	assert money_lines(admin, plaid)[posted["transaction_id"]]["amount"] == -48.01
+	dropped = add(plaid, "card", 1.00, "2026-11-27", f"GAS PUMP HOLD {plaid.tag}")
+	dropped["pending"] = True
+	plaid.events.append(("removed", dropped))  # an authorization the merchant let go
+	sync(admin, linked)
+	assert not admin.get_list("Money Pending", filters={"name": dropped["transaction_id"]})
+
+
 def test_the_agent_cannot_see_money(admin, linked, books):  # noqa: F811
 	keys = admin.call("agent_tools.api.provision_agent", email="money-probe@eat.localhost", full_name="Money Probe",
 					  company=books["company"])
