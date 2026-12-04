@@ -178,6 +178,7 @@
 			document.body.classList.remove("money-app");
 			window.removeEventListener("keydown", this.on_key, true);
 			window.removeEventListener("beforeunload", this.on_unload);
+			$(document).off(".mny-month");
 			this.unsaved = null;
 			this.sheet.close();
 		}
@@ -211,17 +212,53 @@
 			this.$app.find('[data-section="review"] .mny-count').text(n || "").prop("hidden", !n);
 		}
 
+		// The arrows step a month; the label opens a year with its twelve months, to jump to any of them.
 		month_picker(on_change) {
 			const $p = $(`<div class="mny-month">
 				<button class="mny-icon-btn" data-step="-1" title="${__("Previous month")}">${icon("left")}</button>
-				<span>${esc(month_label(this.month))}</span>
+				<button class="mny-month-label" aria-haspopup="true" aria-expanded="false" title="${__("Jump to a month")}">${esc(month_label(this.month))}</button>
 				<button class="mny-icon-btn" data-step="1" title="${__("Next month")}">${icon("right")}</button></div>`);
-			$p.on("click", "[data-step]", async (e) => {
-				const step = Number(e.currentTarget.dataset.step);
-				if (!(await this.ok_to_leave())) return;
-				this.month = shift_month(this.month, step);
+			const go = async (ym) => {
+				close();
+				if (ym === this.month || !(await this.ok_to_leave())) return;
+				this.month = ym;
 				on_change ? on_change() : this.refresh();
+			};
+			const today = frappe.datetime.get_today().slice(0, 7);
+			let year = Number(this.month.slice(0, 4));
+			const draw = ($pop) => {
+				const names = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
+				$pop.html(`<div class="mny-month-year">
+						<button class="mny-icon-btn" data-year="-1" title="${__("Previous year")}">${icon("left")}</button>
+						<b>${year}</b>
+						<button class="mny-icon-btn" data-year="1" title="${__("Next year")}">${icon("right")}</button></div>
+					<div class="mny-month-grid">${names.map((ym) => `<button data-ym="${ym}"
+						class="${ym === this.month ? "active" : ""} ${ym === today ? "today" : ""}">${esc(month_short(ym))}</button>`).join("")}</div>
+					${this.month !== today ? `<button class="mny-month-today" data-ym="${today}">${__("This month")}</button>` : ""}`);
+			};
+			const close = () => {
+				$p.find(".mny-month-pop").remove();
+				$p.find(".mny-month-label").attr("aria-expanded", "false");
+				$(document).off(".mny-month");
+			};
+			$p.on("click", ".mny-month-label", (e) => {
+				e.stopPropagation();
+				if ($p.find(".mny-month-pop").length) return close();
+				year = Number(this.month.slice(0, 4));
+				const $pop = $(`<div class="mny-month-pop" role="dialog"></div>`).appendTo($p);
+				draw($pop);
+				$(e.currentTarget).attr("aria-expanded", "true");
+				$(document).off(".mny-month")
+					.on("click.mny-month", (ev) => { if (!$p[0].contains(ev.target)) close(); })
+					.on("keydown.mny-month", (ev) => { if (ev.key === "Escape") close(); });
 			});
+			$p.on("click", "[data-year]", (e) => {
+				e.stopPropagation();
+				year += Number(e.currentTarget.dataset.year);
+				draw($p.find(".mny-month-pop"));
+			});
+			$p.on("click", "[data-ym]", (e) => { e.stopPropagation(); go(e.currentTarget.dataset.ym); });
+			$p.on("click", "[data-step]", (e) => go(shift_month(this.month, Number(e.currentTarget.dataset.step))));
 			return $p;
 		}
 
