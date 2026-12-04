@@ -398,9 +398,11 @@
 					{ fieldname: "parts", fieldtype: "Table", label: __("Parts"), cannot_add_rows: false, in_place_edit: true, data: parts,
 					  fields: [
 						{ fieldname: "category", fieldtype: "Select", options: ["", ...this.categories.map((c) => c.name)], label: __("Category"), in_list_view: 1, reqd: 1, columns: 4 },
-						{ fieldname: "amount", fieldtype: "Currency", label: __("Amount"), in_list_view: 1, reqd: 1, columns: 2 },
+						{ fieldname: "amount", fieldtype: "Currency", label: __("Amount"), in_list_view: 1, reqd: 1, columns: 2,
+						  onchange() { balance(true); } },
 						{ fieldname: "note", fieldtype: "Data", label: __("Note"), in_list_view: 1, columns: 4 },
 					  ] },
+					{ fieldtype: "HTML", fieldname: "left" },
 				],
 				primary_action_label: __("Save split"),
 				primary_action: (v) => {
@@ -413,7 +415,39 @@
 						.then(() => { d.hide(); this.sheet.close(); this.refresh(); });
 				},
 			});
+			// Do the math: the part you didn't just type takes up the difference (the first part, or the
+			// last when you typed in the first), so the parts always add up to the purchase.
+			const cents = (x) => Math.round((Number(x) || 0) * 100) / 100;
+			const grid = d.fields_dict.parts.grid;
+			const show_left = () => {
+				const left = cents(total - grid.get_data().reduce((s, p) => s + cents(p.amount), 0));
+				d.fields_dict.left.$wrapper.html(Math.abs(left) < 0.005 ? ""
+					: `<p class="${left < 0 ? "text-danger" : "text-muted"}">${left < 0
+						? __("The parts are {0} over the purchase.", [money(-left)])
+						: __("{0} left to assign.", [money(left)])}</p>`);
+			};
+			// The grid shares one df across rows and binds its change handler to whichever row built an
+			// editor first, so `this.doc` in onchange can be the wrong row: find the edit by what moved.
+			const seen = new Map();
+			function balance(typed) {
+				const rows = grid.get_data();
+				const changed = typed ? rows.find((p) => seen.has(p) && seen.get(p) !== cents(p.amount)) : null;
+				if (rows.length > 1) {
+					const other = rows[0] === changed ? rows[rows.length - 1] : rows[0];
+					const rest = rows.reduce((s, p) => s + (p === other ? 0 : cents(p.amount)), 0);
+					other.amount = Math.max(0, cents(total - rest));
+					const row = grid.grid_rows.find((gr) => gr.doc === other);
+					if (row) row.refresh_field("amount");
+				}
+				seen.clear();
+				rows.forEach((p) => seen.set(p, cents(p.amount)));
+				show_left();
+			}
+			// Deleting or duplicating a part rebalances the first part.
+			grid.wrapper.on("click", ".grid-remove-rows, .grid-remove-all-rows, .grid-duplicate-rows", () => setTimeout(() => balance(false), 50));
 			d.show();
+			grid.get_data().forEach((p) => seen.set(p, cents(p.amount)));
+			show_left();
 		}
 
 		// Search lines by payee, description or note, from anywhere in Money (Ctrl/Cmd+K).
