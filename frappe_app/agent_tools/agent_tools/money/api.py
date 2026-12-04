@@ -152,6 +152,8 @@ def _by_plaid_id(transaction_id: str):
 
 
 def add(t: dict, row: dict) -> str:
+	if t.get("pending_transaction_id"):  # the posted line of one that was pending
+		frappe.db.delete("Money Pending", {"name": t["pending_transaction_id"]})
 	if _by_plaid_id(t["transaction_id"]):
 		return "already imported"
 	account = frappe.db.get_value("Money Account", {"plaid_account_id": row["plaid_account_id"]})
@@ -178,7 +180,41 @@ def modify(t: dict) -> str | None:
 	return "updated"
 
 
+# Pending lines (Money Pending): what the bank hasn't settled. Plaid sends each as added with
+# `pending`, may modify it, then removes it when it settles (the posted line comes as a new
+# transaction naming it in `pending_transaction_id`) or when the merchant drops it. They count
+# nowhere: not in spending, the budget, the inbox or search. Only Recent transactions shows them.
+
+def add_pending(t: dict, row: dict) -> str:
+	account = frappe.db.get_value("Money Account", {"plaid_account_id": row["plaid_account_id"]})
+	if not account:
+		return "hold"
+	line = ml.line(t)
+	values = {"account": account, "date": line["date"], "payee": line["payee"], "amount": line["amount"],
+			  "description": line["description"]}
+	if frappe.db.exists("Money Pending", t["transaction_id"]):
+		frappe.db.set_value("Money Pending", t["transaction_id"], values)
+		return "pending updated"
+	frappe.get_doc({"doctype": "Money Pending", "plaid_transaction_id": t["transaction_id"], **values}).insert(ignore_permissions=True)
+	return "pending"
+
+
+def clear_pending(connection: str):
+	"""Forget a connection's pending lines, before a full read lists the ones still pending."""
+	accounts = frappe.get_all("Money Account", {"connection": connection}, pluck="name")
+	if accounts:
+		frappe.db.delete("Money Pending", {"account": ("in", accounts)})
+
+
+def _pending(limit: int = 20) -> list[dict]:
+	return frappe.get_all("Money Pending", fields=["name", "date", "account", "payee", "amount", "description"],
+						  order_by="date desc, creation desc", limit_page_length=limit)
+
+
 def remove(t: dict) -> str | None:
+	if frappe.db.exists("Money Pending", t["transaction_id"]):
+		frappe.delete_doc("Money Pending", t["transaction_id"], ignore_permissions=True, force=True)
+		return "pending cleared"
 	old = _by_plaid_id(t["transaction_id"])
 	if not old:
 		return None
@@ -325,7 +361,7 @@ def overview(month: str | None = None) -> dict:
 			"debt": t["Credit Card"] + t["Loan"], **flow, "spending": spending,
 			"inbox": frappe.db.count("Money Transaction", {"reviewed": 0}), "unreviewed_this_month": waiting[0],
 			"unreviewed_spent": waiting[1], "bills": due, "bills_total": round(sum(flt(b["amount"]) for b in due), 2),
-			"accounts": _accounts(rows), "recent": recent, "budget": _budget_month(start, spending)}
+			"accounts": _accounts(rows), "recent": recent, "pending": _pending(), "budget": _budget_month(start, spending)}
 
 
 def _accounts(rows) -> list[dict]:

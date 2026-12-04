@@ -14,7 +14,8 @@ ledger account (see `feeds.py` for what then happens to its lines). Nothing defa
 
 **Syncing** (`sync_connection`) reads /transactions/sync from the connection's saved cursor and
 creates a submitted Bank Transaction per posted line of each assigned account, which puts the line
-in that company's bank queue. A line is identified by Plaid's `transaction_id`, so a rerun adds
+in that company's bank queue. Pending lines of personal (Money) accounts are kept as Money Pending
+until Plaid settles or drops them; a business account's pending lines are skipped. A line is identified by Plaid's `transaction_id`, so a rerun adds
 nothing. Assigning an account clears the cursor, so the next sync re-reads the whole history and
 imports the lines held while the account was unassigned. Syncs run hourly while the site is awake
 (the 6-hourly tick wakes it), after linking, and from the "Sync now" button. No webhooks: the site
@@ -544,6 +545,10 @@ def sync_connection(name: str, wait_for_history: bool = False) -> dict:
 		return {"skipped": doc.status}
 	token = doc.get_password("access_token")
 	start = doc.sync_cursor or ""
+	if not start:  # a full read lists every line still pending: forget the old ones
+		from agent_tools.money import api as money
+
+		money.clear_pending(name)
 	stats: Counter = Counter()
 	for _attempt in range(3):
 		stats.clear()
@@ -621,6 +626,10 @@ def _existing(transaction_id: str):
 
 def added(t: dict, row: dict | None) -> str:
 	action, _why = feeds.route(t, row)
+	if action == feeds.PENDING:
+		from agent_tools.money import api as money
+
+		return money.add_pending(t, row)
 	if action != IMPORT:
 		return action
 	if row.get("status") == MONEY:

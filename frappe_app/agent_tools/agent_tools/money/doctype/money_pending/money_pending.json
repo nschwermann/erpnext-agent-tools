@@ -1,0 +1,87 @@
+{
+ "actions": [],
+ "creation": "2026-12-04 16:30:00",
+ "modified": "2026-12-04 16:30:00",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Money",
+ "name": "Money Pending",
+ "autoname": "field:plaid_transaction_id",
+ "naming_rule": "By fieldname",
+ "in_create": 1,
+ "field_order": [
+  "date",
+  "account",
+  "payee",
+  "amount",
+  "description",
+  "plaid_transaction_id"
+ ],
+ "fields": [
+  {
+   "fieldname": "date",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "in_list_view": 1,
+   "label": "Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "account",
+   "fieldtype": "Link",
+   "options": "Money Account",
+   "reqd": 1,
+   "in_list_view": 1,
+   "label": "Account",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payee",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Payee",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Amount",
+   "read_only": 1,
+   "description": "Money out is negative, money in positive"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Bank Description",
+   "read_only": 1
+  },
+  {
+   "fieldname": "plaid_transaction_id",
+   "fieldtype": "Data",
+   "label": "Plaid Transaction ID",
+   "read_only": 1,
+   "unique": 1
+  }
+ ],
+ "links": [],
+ "states": [],
+ "sort_field": "date",
+ "sort_order": "DESC",
+ "permissions": [
+  {
+   "role": "Personal Finance",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Owner Agent",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "description": "A line the bank hasn't settled yet: shown, never counted, gone when it posts.",
+ "title_field": "payee"
+}

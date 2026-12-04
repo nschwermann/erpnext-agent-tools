@@ -299,6 +299,9 @@ button.mny-figure:hover { border-color: var(--mny-accent); background: var(--mny
 .mny-tx-cat .mny-select:hover { border-color: var(--mny-border); background: var(--mny-control); }
 .mny-tx .mny-amt { width: 120px; flex: none; }
 .mny-flag { color: var(--mny-warn); font-weight: 600; }
+.mny-pending, .mny-pending:hover { cursor: default; background: none; }
+.mny-pending .mny-avatar { background: transparent; border: 1px dashed var(--mny-muted); color: var(--mny-muted); }
+.mny-pending .mny-tx-payee, .mny-pending .mny-amt { color: var(--mny-muted); }
 .mny-unreviewed .mny-avatar { background: var(--mny-warn-bg); color: var(--mny-warn); }
 .mny-load-more { display: flex; margin: 0 auto; }
 .mny-load-more[hidden] { display: none; }
